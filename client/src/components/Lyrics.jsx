@@ -26,7 +26,7 @@ function loadAmLyricsScript() {
 // ────────────────────────────────────────────────────────────
 // am-lyrics via direct DOM web component (CDN loaded)
 // ────────────────────────────────────────────────────────────
-const AmLyricsRenderer = ({ audioRef, artist, title, duration, isExpanded, onAvailable }) => {
+const AmLyricsRenderer = ({ audioRef, artist, title, duration, isExpanded, showLyrics = true, onAvailable }) => {
     const containerRef = useRef(null);
     const amElementRef = useRef(null);
     const [scriptLoaded, setScriptLoaded] = useState(amLyricsLoaded);
@@ -41,6 +41,13 @@ const AmLyricsRenderer = ({ audioRef, artist, title, duration, isExpanded, onAva
                 setScriptError(true);
             });
     }, []);
+
+    // Update song duration on existing element without recreating it
+    useEffect(() => {
+        if (amElementRef.current && duration) {
+            amElementRef.current.setAttribute('song-duration', String(Math.round(duration * 1000)));
+        }
+    }, [duration]);
 
     // Create and manage the <am-lyrics> element directly
     useEffect(() => {
@@ -95,8 +102,9 @@ const AmLyricsRenderer = ({ audioRef, artist, title, duration, isExpanded, onAva
                     --lyplus-text-secondary: rgba(255, 255, 255, 0.18) !important;
                     /* Larger base font */
                     --lyplus-font-size-base: 30px !important;
-                    --lyplus-blur-amount: 0.05em !important;
-                    --lyplus-blur-amount-near: 0.02em !important;
+                    /* Disable GPU-heavy blur filters */
+                    --lyplus-blur-amount: 0px !important;
+                    --lyplus-blur-amount-near: 0px !important;
                 }
 
                 @media (max-width: 767px) {
@@ -129,37 +137,44 @@ const AmLyricsRenderer = ({ audioRef, artist, title, duration, isExpanded, onAva
         let notFoundTimeout = null;
         let explicitNotFoundTimeout = null;
         let foundNoLyricsText = false;
+        let isResolved = false;
 
         const checkLyricsLoaded = () => {
-            if (!el) return;
+            if (!el || isResolved) return;
             const shadow = el.shadowRoot || document.createElement('div');
 
             const lines = shadow.querySelectorAll('.lyrics-line');
             const syllables = shadow.querySelectorAll('.lyrics-syllable');
-            const textContent = (shadow.textContent + ' ' + el.textContent + ' ' + el.innerHTML).toLowerCase();
 
             if (lines.length > 0 && syllables.length > 0) {
+                isResolved = true;
                 if (notFoundTimeout) clearTimeout(notFoundTimeout);
                 if (explicitNotFoundTimeout) clearTimeout(explicitNotFoundTimeout);
+                observer.disconnect();
                 if (onAvailable) onAvailable(true);
-            } else if (textContent.includes('no lyrics found') || textContent.includes('not found')) {
-                if (notFoundTimeout) clearTimeout(notFoundTimeout);
-                
-                // Debounce the explicit 'not found' text because am-lyrics flashes it briefly on load
-                if (!foundNoLyricsText && onAvailable && !explicitNotFoundTimeout) {
-                    explicitNotFoundTimeout = setTimeout(() => {
-                        const doubleCheckLines = shadow.querySelectorAll('.lyrics-line');
-                        if (doubleCheckLines.length === 0) {
-                            foundNoLyricsText = true;
-                            onAvailable(false);
-                        }
-                    }, 500); // Wait half a second to ensure it wasn't just a loading flash
-                }
             } else {
-                if (!notFoundTimeout) {
+                const textContent = (shadow.textContent || '').toLowerCase();
+                if (textContent.includes('no lyrics found') || textContent.includes('not found')) {
+                    if (notFoundTimeout) clearTimeout(notFoundTimeout);
+                    
+                    // Debounce the explicit 'not found' text because am-lyrics flashes it briefly on load
+                    if (!foundNoLyricsText && onAvailable && !explicitNotFoundTimeout) {
+                        explicitNotFoundTimeout = setTimeout(() => {
+                            const doubleCheckLines = shadow.querySelectorAll('.lyrics-line');
+                            if (doubleCheckLines.length === 0) {
+                                isResolved = true;
+                                foundNoLyricsText = true;
+                                observer.disconnect();
+                                onAvailable(false);
+                            }
+                        }, 500); // Wait half a second to ensure it wasn't just a loading flash
+                    }
+                } else if (!notFoundTimeout) {
                     notFoundTimeout = setTimeout(() => {
                         const doubleCheck = shadow.querySelectorAll('.lyrics-syllable');
                         if (doubleCheck.length === 0 && onAvailable) {
+                            isResolved = true;
+                            observer.disconnect();
                             onAvailable(false);
                         }
                     }, 2000); // Shorter fallback timeout
@@ -176,7 +191,9 @@ const AmLyricsRenderer = ({ audioRef, artist, title, duration, isExpanded, onAva
 
         if (el.shadowRoot) {
             checkLyricsLoaded();
-            observer.observe(el.shadowRoot, { childList: true, subtree: true });
+            if (!isResolved) {
+                observer.observe(el.shadowRoot, { childList: true, subtree: true });
+            }
         } else {
             // Wait for shadow root
             const checkInterval = setInterval(() => {
@@ -184,7 +201,9 @@ const AmLyricsRenderer = ({ audioRef, artist, title, duration, isExpanded, onAva
                     clearInterval(checkInterval);
                     injectStyles();
                     checkLyricsLoaded();
-                    observer.observe(el.shadowRoot, { childList: true, subtree: true });
+                    if (!isResolved) {
+                        observer.observe(el.shadowRoot, { childList: true, subtree: true });
+                    }
                 }
             }, 200);
             setTimeout(() => clearInterval(checkInterval), 10000);
@@ -211,30 +230,45 @@ const AmLyricsRenderer = ({ audioRef, artist, title, duration, isExpanded, onAva
                 amElementRef.current = null;
             }
         };
-    }, [scriptLoaded, artist, title, duration]);
+    }, [scriptLoaded, artist, title]);
 
-    // Sync currentTime from audioRef via requestAnimationFrame
+    // Sync currentTime from audioRef via requestAnimationFrame (only when active & visible)
     useEffect(() => {
         const audio = audioRef?.current;
         const el = amElementRef.current;
-        if (!audio || !el) return;
+        if (!audio || !el || !isExpanded || !showLyrics) return;
 
         let animationFrameId;
+        let lastTime = -1;
 
         const updateTime = () => {
-            if (audio && amElementRef.current) {
-                amElementRef.current.currentTime = audio.currentTime * 1000;
+            if (audio && amElementRef.current && !audio.paused) {
+                const cur = audio.currentTime * 1000;
+                if (Math.abs(cur - lastTime) >= 15) {
+                    amElementRef.current.currentTime = cur;
+                    lastTime = cur;
+                }
+                animationFrameId = requestAnimationFrame(updateTime);
             }
+        };
+
+        const handlePlay = () => {
+            cancelAnimationFrame(animationFrameId);
             animationFrameId = requestAnimationFrame(updateTime);
         };
-
-        const handlePlay = () => { animationFrameId = requestAnimationFrame(updateTime); };
         const handlePause = () => { cancelAnimationFrame(animationFrameId); };
         const handleSeeked = () => {
-            if (amElementRef.current) amElementRef.current.currentTime = audio.currentTime * 1000;
+            if (amElementRef.current) {
+                const cur = audio.currentTime * 1000;
+                amElementRef.current.currentTime = cur;
+                lastTime = cur;
+            }
         };
 
-        if (!audio.paused) animationFrameId = requestAnimationFrame(updateTime);
+        if (!audio.paused) {
+            amElementRef.current.currentTime = audio.currentTime * 1000;
+            animationFrameId = requestAnimationFrame(updateTime);
+        }
 
         audio.addEventListener('play', handlePlay);
         audio.addEventListener('pause', handlePause);
@@ -246,18 +280,17 @@ const AmLyricsRenderer = ({ audioRef, artist, title, duration, isExpanded, onAva
             audio.removeEventListener('pause', handlePause);
             audio.removeEventListener('seeked', handleSeeked);
         };
-    }, [audioRef, isExpanded, scriptLoaded, artist, title]);
+    }, [audioRef, isExpanded, showLyrics, scriptLoaded, artist, title]);
 
     if (scriptError) return null;
 
     return (
         <div
             ref={containerRef}
-            className="w-full h-full overflow-hidden relative"
+            className="w-full h-full overflow-hidden relative min-h-full"
             style={{
                 maskImage: 'linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%)',
                 WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, black 15%, black 85%, transparent 100%)',
-                minHeight: '100%',
             }}
         />
     );
@@ -267,7 +300,7 @@ const AmLyricsRenderer = ({ audioRef, artist, title, duration, isExpanded, onAva
 // ────────────────────────────────────────────────────────────
 // MAIN: am-lyrics only
 // ────────────────────────────────────────────────────────────
-const Lyrics = ({ audioRef, artist, title, duration, isExpanded, onAvailable }) => {
+const Lyrics = ({ audioRef, artist, title, duration, isExpanded, showLyrics = true, onAvailable }) => {
     useEffect(() => {
         if (!artist || !title) {
             if (onAvailable) onAvailable(false);
@@ -294,7 +327,7 @@ const Lyrics = ({ audioRef, artist, title, duration, isExpanded, onAvailable }) 
             title={title}
             duration={duration}
             isExpanded={isExpanded}
-            onAvailable={onAvailable}
+            showLyrics={showLyrics}
         />
     );
 };
