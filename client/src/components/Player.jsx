@@ -220,7 +220,8 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
     };
 
     const handleSeek = (e) => {
-        const time = e.target.value;
+        if (!audioRef.current) return;
+        const time = e.currentTarget.valueAsNumber;
         audioRef.current.currentTime = time;
         setProgress(time);
     };
@@ -258,6 +259,7 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
     };
 
     if (!currentSong) return null;
+    const miniProgress = `${duration > 0 ? Math.min(100, (progress / duration) * 100) : 0}%`;
 
     return (
         <>
@@ -322,11 +324,20 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
                                 )}
                             </div>
                         </div>
-                        <div className="flex flex-col overflow-hidden">
+                        <div className="redesign-mini-track flex flex-col overflow-hidden">
                             <div className="flex items-center gap-2 overflow-hidden w-full">
                                 <h3 className="font-semibold text-sm truncate text-white min-w-0">{displayMeta.title}</h3>
                             </div>
                             <p className="text-zinc-400 text-xs truncate">{displayMeta.artist}</p>
+                            {!isMobile && (
+                                <div className="desktop-mini-progress">
+                                    <div className="desktop-mini-progress-track" aria-hidden="true">
+                                        <div style={{ width: miniProgress }} />
+                                    </div>
+                                    <input className="desktop-mini-seek" type="range" aria-label="Seek playback" min="0"
+                                        max={duration || 0} step="any" value={progress || 0} onChange={handleSeek} disabled={!duration} />
+                                </div>
+                            )}
                         </div>
                     </div>
 
@@ -373,15 +384,11 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
                         </button>
                     </div>}
 
-                    {/* Progress Bar (Attached to bottom of capsule) */}
-                    <div className="redesign-mini-progress absolute bottom-0 left-6 right-6 h-[2px] bg-white/10 rounded-full overflow-hidden">
-                        <div
-                            className="h-full"
-                            style={{ width: `${duration ? (progress / duration) * 100 : 0}%` }}
-                        />
-                        {!isMobile && <input className="desktop-mini-seek" type="range" aria-label="Seek playback" min="0"
-                            max={duration || 0} step="any" value={progress || 0} onChange={handleSeek} disabled={!duration} />}
-                    </div>
+                    {isMobile && (
+                        <div aria-hidden="true" className="redesign-mini-progress absolute bottom-0 left-6 right-6 h-[2px] bg-white/10 rounded-full overflow-hidden">
+                            <div className="h-full" style={{ width: miniProgress }} />
+                        </div>
+                    )}
                 </div>
 
 

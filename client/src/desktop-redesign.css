@@ -183,9 +183,10 @@
     box-shadow: 0 12px 36px #080a13a0, inset 0 1px 0 #fff1 !important;
     transform: none;
   }
-  .driveplayer-shell .redesign-mini { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: clamp(7px, 1.7vw, 24px); padding: 6px clamp(7px, 1.2vw, 19px) 10px; }
+  .driveplayer-shell .redesign-mini { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: clamp(7px, 1.7vw, 24px); padding: 6px clamp(7px, 1.2vw, 19px); }
   .driveplayer-shell .redesign-mini-summary { position: relative; grid-column: 2; grid-row: 1; min-height: 48px; }
   .driveplayer-shell .redesign-mini-open { position: absolute; z-index: 2; inset: 0; border-radius: 10px; }
+  .driveplayer-shell .redesign-mini-track { min-width: 0; flex: 1; }
   .driveplayer-shell .redesign-mini-art { width: 46px; height: 46px; padding: 0; }
   .driveplayer-shell .redesign-mini-art-tile, .driveplayer-shell .redesign-mini-art-tile img { border-radius: 9px; }
   .driveplayer-shell .redesign-mini-controls { grid-column: 1; grid-row: 1; }
@@ -203,17 +204,20 @@
   .driveplayer-shell .redesign-mini-controls > .redesign-mini-play { color: var(--desktop-ink); background: #dee5ff16; box-shadow: none; }
   .driveplayer-shell .redesign-mini-controls button:hover, .desktop-mini-actions button:hover { color: var(--desktop-ink); background: #dee5ff17; }
   .desktop-mini-actions button[aria-pressed="true"], .driveplayer-shell .desktop-mini-toggle[aria-pressed="true"] { color: var(--desktop-accent); }
-  .driveplayer-shell .redesign-mini-progress {
+  .desktop-mini-progress {
+    position: relative;
+    z-index: 3;
     display: flex;
     align-items: center;
-    inset: auto 10px 2px;
-    height: 9px;
-    overflow: visible;
-    background: linear-gradient(transparent 3px, #d6dfff26 3px 6px, transparent 6px);
+    width: min(100%, 216px);
+    height: 20px;
+    border-radius: 6px;
   }
-  .driveplayer-shell .redesign-mini-progress > div { height: 3px; border-radius: 99px; background: var(--desktop-accent); box-shadow: none; }
+  .desktop-mini-progress-track { width: 100%; height: 3px; overflow: hidden; border-radius: 999px; background: #d6dfff32; }
+  .desktop-mini-progress-track > div { height: 100%; border-radius: inherit; background: var(--desktop-accent); }
   .desktop-mini-seek { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-  .driveplayer-shell .redesign-mini-progress:focus-within { outline: 2px solid var(--desktop-accent); outline-offset: -1px; }
+  .desktop-mini-seek:disabled { cursor: default; }
+  .desktop-mini-progress:focus-within { outline: 2px solid var(--desktop-accent); outline-offset: -1px; }
   .driveplayer-shell .redesign-mini button:focus-visible { outline: 2px solid var(--desktop-accent); outline-offset: -2px; }
 }
 
