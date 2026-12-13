@@ -329,15 +329,13 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
                                 <h3 className="font-semibold text-sm truncate text-white min-w-0">{displayMeta.title}</h3>
                             </div>
                             <p className="text-zinc-400 text-xs truncate">{displayMeta.artist}</p>
-                            {!isMobile && (
-                                <div className="desktop-mini-progress">
-                                    <div className="desktop-mini-progress-track" aria-hidden="true">
-                                        <div style={{ width: miniProgress }} />
-                                    </div>
-                                    <input className="desktop-mini-seek" type="range" aria-label="Seek playback" min="0"
-                                        max={duration || 0} step="any" value={progress || 0} onChange={handleSeek} disabled={!duration} />
+                            <div className="redesign-mini-progress">
+                                <div className="redesign-mini-progress-track" aria-hidden="true">
+                                    <div style={{ width: miniProgress }} />
                                 </div>
-                            )}
+                                <input className="redesign-mini-seek" type="range" aria-label="Seek playback" min="0"
+                                    max={duration || 0} step="any" value={progress || 0} onChange={handleSeek} disabled={!duration} />
+                            </div>
                         </div>
                     </div>
 
@@ -384,11 +382,6 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
                         </button>
                     </div>}
 
-                    {isMobile && (
-                        <div aria-hidden="true" className="redesign-mini-progress absolute bottom-0 left-6 right-6 h-[2px] bg-white/10 rounded-full overflow-hidden">
-                            <div className="h-full" style={{ width: miniProgress }} />
-                        </div>
-                    )}
                 </div>
 
 

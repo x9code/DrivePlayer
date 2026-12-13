@@ -13,6 +13,23 @@
   }
 }
 
+.redesign-mini-track { min-width: 0; flex: 1; }
+
+.redesign-mini-progress {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  width: min(100%, var(--mini-seek-width, 216px));
+  height: var(--mini-seek-target, 20px);
+  border-radius: 6px;
+}
+.redesign-mini-progress-track { width: 100%; height: 3px; overflow: hidden; border-radius: 999px; background: #d6dfff32; }
+.redesign-mini-progress-track > div { height: 100%; border-radius: inherit; background: var(--mini-seek-accent); }
+.redesign-mini-seek { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.redesign-mini-seek:disabled { cursor: default; }
+.redesign-mini-progress:focus-within { outline: 2px solid var(--mini-seek-accent); outline-offset: -1px; }
+
 /* 3D Flip Utilities */
 .perspective-1000 {
   perspective: 1000px;
