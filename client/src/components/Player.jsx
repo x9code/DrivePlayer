@@ -9,7 +9,7 @@ const API_BASE = import.meta.env.VITE_API_URL || '';
 
 import { cleanTitle } from '../utils/format';
 
-const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffle, repeatMode, repeatCount, repeatRemaining, onRepeatCountChange, onShuffleToggle, onRepeatToggle, likedSongs = [], toggleLike, themeColor, useAlbumColor, onAddPlaylist, account }) => {
+const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffle, repeatMode, repeatCount, repeatRemaining, onRepeatCountChange, onShuffleToggle, onRepeatToggle, likedSongs = [], toggleLike, themeColor, useAlbumColor, onAddPlaylist, account, shortcutsBlocked }) => {
     const audioRef = useRef(null);
     const [audio, setAudio] = useState(null);
     const attachAudio = useCallback(element => {
@@ -148,57 +148,72 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
                 document.removeEventListener('fullscreenchange', handleFS);
             };
         }
-    }, [currentSong?.id, isPlaying, displayMeta, onNext, onPrev, setIsPlaying]);
+    }, [audio, currentSong?.id, isPlaying, displayMeta, onNext, onPrev, setIsPlaying]);
 
     // Keyboard Shortcuts
     useEffect(() => {
         const handleKeyDown = (e) => {
-            if (!currentSong || !audioRef.current) return;
-            if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+            if (!currentSong || shortcutsBlocked || isLosslessModalOpen || showRepeatPicker ||
+                e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+            const target = e.composedPath()[0];
+            if (target instanceof HTMLElement && (target.isContentEditable ||
+                target.closest('input:not([type="range"]), textarea, select, [role="textbox"]'))) return;
 
-            switch (e.code) {
-                case 'Space':
+            const key = e.key.toLowerCase();
+            if (e.repeat && key !== 'arrowleft' && key !== 'arrowright') {
+                if (key === ' ') e.preventDefault();
+                return;
+            }
+
+            switch (key) {
+                case ' ':
                     e.preventDefault();
                     setIsPlaying(prev => !prev);
                     break;
-                case 'ArrowLeft':
+                case 'arrowleft':
+                case 'arrowright': {
+                    if (target instanceof HTMLInputElement && target.type === 'range') break;
+                    const media = audioRef.current;
+                    if (!media || !Number.isFinite(media.duration)) break;
                     e.preventDefault();
-                    audioRef.current.currentTime = Math.max(0, audioRef.current.currentTime - 5);
-                    setProgress(audioRef.current.currentTime);
+                    const offset = key === 'arrowleft' ? -5 : 5;
+                    media.currentTime = Math.max(0, Math.min(media.duration, media.currentTime + offset));
+                    setProgress(media.currentTime);
                     break;
-                case 'ArrowRight':
-                    e.preventDefault();
-                    audioRef.current.currentTime = Math.min(audioRef.current.duration || 0, audioRef.current.currentTime + 5);
-                    setProgress(audioRef.current.currentTime);
+                }
+                case 'n': onNext(false); break;
+                case 'p': onPrev(); break;
+                case 'f':
+                    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(console.warn);
+                    else document.exitFullscreen?.().catch(console.warn);
                     break;
-                case 'KeyN': onNext(false); break;
-                case 'KeyP': onPrev(); break;
-                case 'KeyF':
-                    if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(console.log);
-                    else if (document.exitFullscreen) document.exitFullscreen();
-                    break;
-                case 'KeyB':
+                case 'b':
                     e.preventDefault();
                     setIsExpanded(prev => !prev);
                     break;
-                case 'KeyL':
+                case 'l':
                     e.preventDefault();
-                    if (isExpanded) {
-                        setShowLyrics(previous => !previous);
-                        setShowInfo(false);
-                    }
-                    break;
-                case 'KeyI':
-                    e.preventDefault();
-                    if (isExpanded) {
-                        setShowInfo(prev => !prev);
-                    }
-                    break;
-                case 'PageDown':
-                    if (isExpanded) setIsExpanded(false);
-                    break;
-                case 'PageUp':
+                    setShowInfo(false);
+                    setShowLyrics(previous => !isExpanded || !previous);
                     if (!isExpanded) setIsExpanded(true);
+                    break;
+                case 'i':
+                    e.preventDefault();
+                    setShowLyrics(false);
+                    setShowInfo(previous => !isExpanded || !previous);
+                    if (!isExpanded) setIsExpanded(true);
+                    break;
+                case 'pagedown':
+                    if (isExpanded) {
+                        e.preventDefault();
+                        setIsExpanded(false);
+                    }
+                    break;
+                case 'pageup':
+                    if (!isExpanded) {
+                        e.preventDefault();
+                        setIsExpanded(true);
+                    }
                     break;
                 default: break;
             }
@@ -206,7 +221,7 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [currentSong, setIsPlaying, onNext, onPrev, isExpanded]);
+    }, [currentSong, setIsPlaying, onNext, onPrev, isExpanded, shortcutsBlocked, isLosslessModalOpen, showRepeatPicker]);
 
 
 
@@ -897,7 +912,7 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
                             if (audioRef.current) audioRef.current.currentTime = 0;
                             onNext(true);
                         }}
-                        autoPlay
+                        autoPlay={isPlaying}
                         onPlay={() => setIsPlaying(true)}
                         onPause={() => setIsPlaying(false)}
                         onError={(e) => {

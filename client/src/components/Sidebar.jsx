@@ -140,13 +140,13 @@ const Sidebar = ({
 
             {/* Main Nav */}
             <nav aria-label="Browse" className="flex flex-col gap-1 px-3">
-                <NavItem icon={<IoSearchOutline size={20} />} label="Search" onClick={onSearch} />
                 <NavItem
                     icon={<IoHomeOutline size={20} />}
                     label="Home"
                     active={homeActive}
                     onClick={() => onNavigate(null)}
                 />
+                <NavItem icon={<IoSearchOutline size={20} />} label="Search" onClick={onSearch} />
                 <NavItem
                     icon={<IoHeartOutline size={20} />}
                     label="Favorites"

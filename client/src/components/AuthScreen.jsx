@@ -1,139 +1,131 @@
-import React, { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { IoAlertCircle, IoArrowBack, IoArrowForward, IoDiscOutline, IoEye, IoEyeOff } from 'react-icons/io5';
 import { useAuth } from '../context/AuthContext';
-import { IoMusicalNotes, IoArrowForward, IoAlertCircle, IoEye, IoEyeOff } from 'react-icons/io5';
+import './auth-screen.css';
 
-const AuthScreen = () => {
+const emptyForm = { username: '', password: '' };
+
+export default function AuthScreen() {
     const { login, register } = useAuth();
-    const [isLogin, setIsLogin] = useState(true);
+    const [mode, setMode] = useState(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
     const [showPassword, setShowPassword] = useState(false);
+    const [formData, setFormData] = useState(emptyForm);
+    const initialAction = useRef(null);
+    const signInButton = useRef(null);
+    const signUpButton = useRef(null);
+    const isLogin = mode === 'sign-in';
 
-    const [formData, setFormData] = useState({
-        username: '',
-        password: ''
-    });
+    useEffect(() => {
+        if (mode !== null || !initialAction.current) return;
+        const button = initialAction.current === 'sign-in' ? signInButton : signUpButton;
+        button.current?.focus();
+    }, [mode]);
 
-    const handleChange = (e) => {
-        setFormData({ ...formData, [e.target.name]: e.target.value.trim() });
+    const changeMode = nextMode => {
+        if (nextMode && !mode) initialAction.current = nextMode;
+        setMode(nextMode);
+        setFormData(emptyForm);
+        setError(null);
+        setShowPassword(false);
+    };
+
+    const handleChange = event => {
+        const { name, value } = event.currentTarget;
+        setFormData(previous => ({ ...previous, [name]: value }));
         setError(null);
     };
 
-    const handleSubmit = async (e) => {
-        e.preventDefault();
+    const handleSubmit = async event => {
+        event.preventDefault();
+        if (loading) return;
+        const username = formData.username.trim();
+        const password = formData.password.trim();
+        if (!username || !password) {
+            setError('Enter your username and password.');
+            return;
+        }
         setLoading(true);
         setError(null);
-
-        if (isLogin) {
-            const result = await login(formData.username, formData.password);
+        try {
+            const result = await (isLogin ? login : register)(username, password);
             if (!result.success) setError(result.error);
-        } else {
-            const result = await register(formData.username, formData.password);
-            if (!result.success) setError(result.error);
+        } catch {
+            setError('Couldn’t reach DrivePlayer. Try again.');
+        } finally {
+            setLoading(false);
         }
-        setLoading(false);
     };
 
     return (
-        <div className="min-h-screen w-full bg-black text-white flex items-center justify-center p-4 relative overflow-hidden">
-            {/* Background Effects */}
-            <div className="absolute inset-0 bg-gradient-to-br from-purple-900/20 via-black to-black z-0" />
-            <div className="absolute -top-40 -left-40 w-96 h-96 bg-purple-600/30 rounded-full blur-[128px] animate-pulse-slower" />
-            <div className="absolute top-1/2 -right-40 w-96 h-96 bg-blue-600/20 rounded-full blur-[128px] animate-pulse-slower delay-1000" />
-
-            {/* Auth Card */}
-            <div className="w-full max-w-md bg-white/5 backdrop-blur-xl border border-white/10 rounded-3xl p-8 shadow-2xl z-10 relative overflow-hidden">
-                <div className="text-center mb-8">
-                    <div className="w-16 h-16 bg-gradient-to-tr from-purple-600 to-blue-500 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg shadow-purple-500/30">
-                        <IoMusicalNotes className="text-3xl text-white" />
+        <main className="auth-landing">
+            <div className="auth-landing-layout">
+                <div className="auth-intro">
+                    <div className="auth-brand">
+                        <span><IoDiscOutline size={25} aria-hidden="true" /></span>
+                        <strong>DrivePlayer</strong>
                     </div>
-                    <h1 className="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-white to-gray-400">
-                        DrivePlayer
-                    </h1>
-                    <p className="text-zinc-400 mt-2 text-sm">
-                        {isLogin ? 'Welcome back! Login to continue.' : 'Join to start streaming your music.'}
-                    </p>
+                    <h1>Your Drive.<br /><span>Your music.</span></h1>
+                    <p>Stream your Google Drive library and follow along with synced lyrics.</p>
                 </div>
 
-                <form onSubmit={handleSubmit} className="space-y-5">
-                    {error && (
-                        <div className="bg-red-500/10 border border-red-500/20 rounded-xl p-3 flex items-center gap-3 text-red-200 text-sm animate-in fade-in slide-in-from-top-2">
-                            <IoAlertCircle size={20} className="shrink-0" />
-                            <span>{error}</span>
-                        </div>
-                    )}
-
-                    <div className="space-y-4">
-                        <div>
-                            <label className="block text-xs font-medium text-zinc-400 uppercase tracking-wider mb-1.5 ml-1">Username</label>
-                            <input
-                                type="text"
-                                name="username"
-                                value={formData.username}
-                                onChange={handleChange}
-                                className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-zinc-500 focus:outline-none focus:border-purple-500/50 focus:bg-white/10 transition-all"
-                                placeholder="your_username"
-                                required
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-xs font-medium text-zinc-400 uppercase tracking-wider mb-1.5 ml-1">Password</label>
-                            <div className="relative">
-                                <input
-                                    type={showPassword ? "text" : "password"}
-                                    name="password"
-                                    value={formData.password}
-                                    onChange={handleChange}
-                                    className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-zinc-500 focus:outline-none focus:border-purple-500/50 focus:bg-white/10 transition-all pr-10 disabled:opacity-50"
-                                    placeholder="••••••••"
-                                    required
-                                    minLength={6}
-                                />
-                                <button
-                                    type="button"
-                                    onClick={() => setShowPassword(!showPassword)}
-                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white transition-colors"
-                                >
-                                    {showPassword ? <IoEyeOff size={20} /> : <IoEye size={20} />}
+                <section className="auth-access" aria-labelledby="auth-access-title">
+                    {mode === null ? (
+                        <div className="auth-panel-content" key="welcome">
+                            <h2 id="auth-access-title">Start listening</h2>
+                            <p>Sign in to open your library, or create an account to save favorites and playlists.</p>
+                            <div className="auth-actions">
+                                <button ref={signInButton} type="button" className="auth-button auth-button-primary" onClick={() => changeMode('sign-in')}>
+                                    <span>Sign in</span><IoArrowForward size={20} aria-hidden="true" />
+                                </button>
+                                <button ref={signUpButton} type="button" className="auth-button auth-button-secondary" onClick={() => changeMode('sign-up')}>
+                                    <span>Sign up</span><IoArrowForward size={20} aria-hidden="true" />
                                 </button>
                             </div>
                         </div>
-                    </div>
-
-                    <button
-                        type="submit"
-                        disabled={loading}
-                        className="w-full bg-white text-black font-bold py-3.5 rounded-xl hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center justify-center gap-2 shadow-lg hover:shadow-white/20 disabled:opacity-70 disabled:cursor-not-allowed mt-2"
-                    >
-                        {loading ? (
-                            <div className="w-5 h-5 border-2 border-black/30 border-t-black rounded-full animate-spin" />
-                        ) : (
-                            <>
-                                {isLogin ? 'Sign In' : 'Register'}
-                                <IoArrowForward size={18} />
-                            </>
-                        )}
-                    </button>
-                </form>
-
-                <div className="mt-8 pt-6 border-t border-white/5 text-center">
-                    <p className="text-zinc-400 text-sm">
-                        {isLogin ? "Don't have an account?" : "Already have an account?"}
-                        <button
-                            onClick={() => {
-                                setIsLogin(!isLogin);
-                                setError(null);
-                                setFormData({ username: '', password: '' });
-                            }}
-                            className="ml-2 text-white font-medium hover:underline focus:outline-none"
-                        >
-                            {isLogin ? 'Register' : 'Login'}
-                        </button>
-                    </p>
-                </div>
+                    ) : (
+                        <div className="auth-panel-content" key={mode}>
+                            <button type="button" className="auth-back" onClick={() => changeMode(null)} disabled={loading}>
+                                <IoArrowBack size={18} aria-hidden="true" /> Back
+                            </button>
+                            <h2 id="auth-access-title">{isLogin ? 'Sign in' : 'Create your account'}</h2>
+                            <form onSubmit={handleSubmit} aria-busy={loading}>
+                                {error && (
+                                    <div className="auth-error" role="alert">
+                                        <IoAlertCircle size={18} aria-hidden="true" /> <span>{error}</span>
+                                    </div>
+                                )}
+                                <div className="auth-field">
+                                    <label htmlFor="auth-username">Username</label>
+                                    <input autoFocus id="auth-username" name="username" type="text" autoComplete="username"
+                                        autoCapitalize="none" spellCheck={false} required value={formData.username} onChange={handleChange} />
+                                </div>
+                                <div className="auth-field">
+                                    <label htmlFor="auth-password">Password</label>
+                                    <div className="auth-password">
+                                        <input id="auth-password" name="password" type={showPassword ? 'text' : 'password'}
+                                            autoComplete={isLogin ? 'current-password' : 'new-password'} required minLength={6}
+                                            value={formData.password} onChange={handleChange} />
+                                        <button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'}
+                                            onClick={() => setShowPassword(previous => !previous)}>
+                                            {showPassword ? <IoEyeOff size={20} aria-hidden="true" /> : <IoEye size={20} aria-hidden="true" />}
+                                        </button>
+                                    </div>
+                                </div>
+                                <button type="submit" className="auth-button auth-button-primary" disabled={loading}>
+                                    <span>{loading ? 'Please wait…' : isLogin ? 'Sign in' : 'Create account'}</span>
+                                    {!loading && <IoArrowForward size={20} aria-hidden="true" />}
+                                </button>
+                            </form>
+                            <button type="button" className="auth-switch" disabled={loading}
+                                onClick={() => changeMode(isLogin ? 'sign-up' : 'sign-in')}>
+                                {isLogin ? 'New to DrivePlayer? Sign up' : 'Already have an account? Sign in'}
+                            </button>
+                        </div>
+                    )}
+                </section>
             </div>
-        </div>
+        </main>
     );
-};
-
-export default AuthScreen;
+}

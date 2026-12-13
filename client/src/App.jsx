@@ -1010,6 +1010,7 @@ function AppContent() {
       <Suspense fallback={<NullFallback />}>
         <Player
           currentSong={currentSong}
+          shortcutsBlocked={showSettings || showLibrary || Boolean(songToAdd) || confirmModal.isOpen}
           account={user?.username}
           isPlaying={isPlaying}
           setIsPlaying={setIsPlaying}

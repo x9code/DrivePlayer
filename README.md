@@ -114,8 +114,8 @@ DrivePlayer sign-in controls account features such as favorites and playlists. L
 | Left / Right arrow | Seek back or forward 5 seconds |
 | N / P | Next or previous track |
 | B | Expand or minimize the player |
-| L | Toggle lyrics in the expanded player |
-| I | Toggle song info in the expanded player |
+| L | Open lyrics or toggle them in the expanded player |
+| I | Open song info or toggle it in the expanded player |
 | F | Toggle fullscreen |
 
 ## Troubleshooting
