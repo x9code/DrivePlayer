@@ -65,8 +65,8 @@ function AppContent() {
 
   // Extract color on song change or toggle change
   useEffect(() => {
-    extractColor(currentSong?.id);
-  }, [currentSong?.id, useAlbumColor]);
+    return extractColor(currentSong?.id);
+  }, [currentSong?.id, useAlbumColor, defaultColor]);
   const mainScrollRef = useRef(null); // Ref for main scroll container
   const mobileSearchRef = useRef(null);
   const desktopSearchRef = useRef(null);
@@ -205,6 +205,7 @@ function AppContent() {
   const [repeatCount, setRepeatCount] = useState(3); // Number for 'count' mode
   const repeatRemaining = useRef(0); // Tracks remaining repeats during playback
   const [showSettings, setShowSettings] = useState(false);
+  const [compactSidebar, setCompactSidebar] = useState(() => localStorage.getItem('driveplayer_sidebar_collapsed') === 'true');
   const [showLibrary, setShowLibrary] = useState(false);
   const [songToAdd, setSongToAdd] = useState(null);
   // showSortMenu moved to Sorting State section
@@ -620,16 +621,9 @@ function AppContent() {
     axios.put(`${API_BASE}/api/playlists/${id}`, { name: newName }).then(refreshPlaylists).catch(console.error);
   };
 
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => localStorage.getItem('driveplayer_sidebar_collapsed') === 'true');
-
   useEffect(() => {
-    localStorage.setItem('driveplayer_sidebar_collapsed', isSidebarCollapsed);
-  }, [isSidebarCollapsed]);
-
-  const sidebarCollapsedWidth = 80; // px, should match Sidebar collapsedWidth
-  const sidebarExpandedWidth = 256; // px, should match Sidebar expandedWidth
-
-  const toggleSidebar = () => setIsSidebarCollapsed(!isSidebarCollapsed);
+    localStorage.setItem('driveplayer_sidebar_collapsed', compactSidebar);
+  }, [compactSidebar]);
 
   useEffect(() => {
     const handleSongEnded = () => handleNext(true);
@@ -645,8 +639,6 @@ function AppContent() {
       return () => clearTimeout(timer);
     }
   }, [currentSong?.id]);
-
-  const headerLeft = !isMobile ? (isSidebarCollapsed ? sidebarCollapsedWidth : sidebarExpandedWidth) : 0;
 
   const handleMobileNav = (tab) => {
       if (tab === 'search') {
@@ -696,8 +688,7 @@ function AppContent() {
   ].filter(Boolean).join(' · ');
 
   return (
-    <div data-mobile-home={isMobileHome} data-desktop-home={isDesktopHome}
-      style={{ '--desktop-sidebar-width': `${headerLeft}px` }}
+    <div data-mobile-home={isMobileHome} data-desktop-home={isDesktopHome} data-sidebar-compact={compactSidebar}
       className="mobile-redesign driveplayer-shell min-h-screen bg-transparent text-white selection:bg-primary selection:text-black relative z-0">
       <div className="library-base-layer fixed inset-0 bg-darker -z-50" />
 
@@ -708,10 +699,10 @@ function AppContent() {
         className={`library-ambient-layer fixed inset-0 pointer-events-none -z-10 ${!isMobile ? 'transition-opacity duration-1000' : ''} ${gradientEnabled ? 'opacity-100' : 'opacity-0'}`}
         style={{
           background: isMobile
-            ? `linear-gradient(180deg, rgba(${themeColor}, 0.12) 0%, transparent 50%)`
+            ? `radial-gradient(ellipse at 85% 0%, rgba(${themeColor}, .34), transparent 65%)`
             : `
             linear-gradient(to bottom, rgba(0,0,0,0.8) 0%, rgba(0,0,0,0) 160px),
-            radial-gradient(circle at 50% -30%, rgba(${themeColor}, 0.5) 0%, transparent 90%),
+            radial-gradient(ellipse at 55% 0%, rgba(${themeColor}, .5), transparent 68%),
             radial-gradient(circle at 0% 0%, rgba(${themeColor}, 0.2) 0%, transparent 50%),
             radial-gradient(circle at 100% 0%, rgba(${themeColor}, 0.2) 0%, transparent 50%),
             linear-gradient(180deg, rgba(${themeColor}, 0.1) 0%, rgba(5,5,5,1) 100%)
@@ -731,8 +722,6 @@ function AppContent() {
             onSearch={() => desktopSearchRef.current?.focus()}
             onCreatePlaylist={handleCreatePlaylist}
             onDeletePlaylist={handleDeletePlaylist}
-            isCollapsed={isSidebarCollapsed}
-            onToggle={toggleSidebar}
             user={user} // [NEW]
           />
         </div>
@@ -740,8 +729,7 @@ function AppContent() {
 
       {/* Header - Glassmorphism Refined */}
       <header
-        className="library-topbar fixed top-0 right-0 z-40 h-20 flex items-center px-6 justify-between transition-all duration-300 glass-surface"
-        style={{ left: `${headerLeft}px` }}
+        className="library-topbar fixed top-0 left-0 right-0 z-40 h-20 flex items-center px-6 justify-between transition-all duration-300 glass-surface"
       >
         <div className="library-topbar-leading flex items-center gap-3 min-w-0 mr-4">
           {((currentFolderId && currentFolderId !== rootFolderId.current) || isSearching || mobileActiveTab === 'search') && (
@@ -926,7 +914,7 @@ function AppContent() {
 
 
       {/* Main Content - Fixed Layout for Glass Effect */}
-      <main ref={mainScrollRef} className={`library-viewport fixed inset-0 pt-20 overflow-y-auto custom-scrollbar md:pb-32 pb-48 z-0 transition-all duration-300 ${currentSong ? 'has-mini-player' : ''} ${!isMobile ? (isSidebarCollapsed ? 'pl-20' : 'pl-64') : ''}`}>
+      <main ref={mainScrollRef} className={`library-viewport fixed inset-0 pt-20 overflow-y-auto custom-scrollbar md:pb-32 pb-48 z-0 transition-all duration-300 ${currentSong ? 'has-mini-player' : ''}`}>
         {isMobileHome && <h1 className="sr-only">Library</h1>}
         {isMobile && !isMobileHome && (hasMobileLibrary || mobileActiveTab === 'search') && (
           <section className="mobile-library-intro" aria-labelledby="mobile-library-title">
@@ -1038,6 +1026,7 @@ function AppContent() {
           likedSongs={likedSongs}
           toggleLike={toggleLike}
           themeColor={themeColor}
+          useAlbumColor={useAlbumColor}
           onAddPlaylist={(song) => setSongToAdd(song)}
         />
       </Suspense>
@@ -1048,11 +1037,14 @@ function AppContent() {
           showSettings && (
             <SettingsModal
               onClose={() => setShowSettings(false)}
+              compactSidebar={compactSidebar}
+              onToggleCompactSidebar={isMobile ? undefined : () => setCompactSidebar(previous => !previous)}
               gradientEnabled={gradientEnabled}
               onToggleGradient={() => setGradientEnabled(!gradientEnabled)}
               defaultColor={defaultColor}
               onSetDefaultColor={setDefaultColor}
               useAlbumColor={useAlbumColor}
+              themeColor={themeColor}
               onSetUseAlbumColor={setUseAlbumColor}
             />
           )

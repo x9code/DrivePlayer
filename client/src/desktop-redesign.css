@@ -8,11 +8,14 @@
     --desktop-muted: #aaaebe;
     --desktop-accent: #ff617d;
     --desktop-gutter: clamp(22px, 3vw, 52px);
+    --desktop-sidebar-width: 256px;
   }
+  .driveplayer-shell[data-sidebar-compact="true"] { --desktop-sidebar-width: 80px; }
 
   .driveplayer-shell .library-base-layer { background: var(--desktop-background); }
-  .driveplayer-shell .library-ambient-layer.opacity-100 { opacity: .32; }
+  .driveplayer-shell .library-ambient-layer.opacity-100 { opacity: .68; }
   .driveplayer-shell .library-topbar {
+    left: var(--desktop-sidebar-width);
     height: 64px;
     gap: clamp(8px, 1.4vw, 24px);
     padding-inline: var(--desktop-gutter);
@@ -34,24 +37,24 @@
   .driveplayer-shell .library-topbar input::placeholder { color: var(--desktop-muted); }
   .driveplayer-shell .library-topbar input::-webkit-search-cancel-button { display: none; }
   .driveplayer-shell .library-topbar-actions { margin-left: auto; }
-  .driveplayer-shell .library-viewport { padding-top: 64px; scrollbar-color: #616678 #171922; }
+  .driveplayer-shell .library-viewport { padding-top: 64px; padding-left: var(--desktop-sidebar-width); scrollbar-color: #616678 #171922; }
 
   .desktop-sidebar {
+    width: var(--desktop-sidebar-width);
     background: var(--desktop-rail);
     border-color: var(--desktop-border);
     color: var(--desktop-ink);
     padding-bottom: 2px;
+    transition: width 300ms cubic-bezier(.4, 0, .2, 1);
   }
   .desktop-sidebar-heading {
     display: flex;
     height: 77px;
     flex: none;
     align-items: center;
-    justify-content: space-between;
     gap: 4px;
     padding-inline: 18px 12px;
   }
-  .desktop-sidebar-heading[data-collapsed="true"] { justify-content: center; padding-inline: 4px; }
   .desktop-brand { display: inline-flex; min-height: 42px; align-items: center; gap: 9px; }
   .desktop-brand > span {
     display: grid;
@@ -73,6 +76,26 @@
     box-shadow: inset 2px 0 var(--desktop-accent);
   }
   .desktop-nav-item[aria-current="page"] svg { color: var(--desktop-accent); }
+
+  [data-sidebar-compact="true"] .desktop-sidebar-label { display: none; }
+  [data-sidebar-compact="true"] :is(.desktop-sidebar-heading, .desktop-nav-item, .desktop-playlists-heading) {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  [data-sidebar-compact="true"] .desktop-sidebar-playlists { padding-inline: 8px; }
+  [data-sidebar-compact="true"] .desktop-playlist-item { padding-inline: 2px; }
+  [data-sidebar-compact="true"] .desktop-playlist-delete { padding-inline: 3px; }
+  [data-sidebar-compact="true"] .desktop-playlist-form {
+    position: absolute;
+    z-index: 1;
+    top: 0;
+    left: calc(100% + 8px);
+    width: 215px;
+    padding: 8px;
+    border: 1px solid var(--desktop-border);
+    border-radius: 10px;
+    background: var(--desktop-panel);
+  }
 
   .desktop-home { display: grid; gap: 32px; padding: 34px var(--desktop-gutter) 24px; min-width: 0; }
   .desktop-home h1 {
@@ -102,7 +125,6 @@
   }
   .desktop-icon-button:hover:not(:disabled) { background: #3a4051; }
   .desktop-icon-button:disabled { opacity: .35; }
-  .desktop-sidebar-heading .desktop-icon-button { background: transparent; width: 28px; height: 28px; }
   .desktop-rail-scroll {
     min-width: 0;
     overflow-x: auto;
@@ -179,11 +201,15 @@
     bottom: 16px;
     border-radius: 23px;
     border-color: #dce4ff36;
-    background: linear-gradient(150deg, #2c303ddb, #1b1e29ec);
+    background: radial-gradient(ellipse at 23% 0%, rgba(var(--player-tint), .40), transparent 75%),
+      linear-gradient(150deg, #2c303ddb, #1b1e29ec);
     box-shadow: 0 12px 36px #080a13a0, inset 0 1px 0 #fff1 !important;
     transform: none;
   }
   .driveplayer-shell .redesign-mini { --mini-seek-accent: var(--desktop-accent); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: clamp(7px, 1.7vw, 24px); padding: 6px clamp(7px, 1.2vw, 19px); }
+  .driveplayer-shell .redesign-player-backdrop {
+    background: radial-gradient(ellipse at 18% 15%, rgba(var(--player-tint), .52), transparent 78%), #100f16;
+  }
   .driveplayer-shell .redesign-mini-summary { position: relative; grid-column: 2; grid-row: 1; min-height: 48px; }
   .driveplayer-shell .redesign-mini-open { position: absolute; z-index: 2; inset: 0; border-radius: 10px; }
   .driveplayer-shell .redesign-mini-art { width: 46px; height: 46px; padding: 0; }

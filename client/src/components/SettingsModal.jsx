@@ -2,17 +2,19 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import { IoClose, IoSettingsOutline } from 'react-icons/io5';
 
-const SettingsModal = ({ onClose, gradientEnabled, onToggleGradient, defaultColor, onSetDefaultColor, useAlbumColor, onSetUseAlbumColor }) => {
+const SettingsModal = ({ onClose, compactSidebar, onToggleCompactSidebar, gradientEnabled, onToggleGradient, defaultColor, onSetDefaultColor, useAlbumColor, onSetUseAlbumColor, themeColor }) => {
     return (
         <div className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
             <motion.div
-                className="mobile-settings-panel w-full max-w-md bg-black/60 backdrop-blur-2xl border border-white/10 rounded-3xl p-6 shadow-[0_20px_50px_rgba(0,0,0,0.5)] relative"
+                className="mobile-settings-panel w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto bg-black/60 backdrop-blur-2xl border border-white/10 rounded-3xl p-6 shadow-[0_20px_50px_rgba(0,0,0,0.5)] relative"
                 initial={{ opacity: 0, scale: 0.9, y: 12 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.9, y: 12 }}
                 transition={{ type: 'spring', stiffness: 260, damping: 26 }}
             >
                 <button
+                    type="button"
+                    aria-label="Close settings"
                     onClick={onClose}
                     className="absolute top-4 right-4 text-zinc-400 hover:text-white transition-colors"
                 >
@@ -27,6 +29,22 @@ const SettingsModal = ({ onClose, gradientEnabled, onToggleGradient, defaultColo
                 </div>
 
                 <div className="space-y-6">
+                    {onToggleCompactSidebar && (
+                        <div className="flex items-center justify-between gap-3 p-4 bg-white/5 rounded-xl border border-white/5">
+                            <span id="compact-sidebar-label" className="font-medium text-white">Compact sidebar</span>
+                            <button
+                                type="button"
+                                role="switch"
+                                aria-labelledby="compact-sidebar-label"
+                                aria-checked={compactSidebar}
+                                onClick={onToggleCompactSidebar}
+                                className={`w-12 h-6 shrink-0 rounded-full p-1 transition-colors ${compactSidebar ? 'bg-primary' : 'bg-zinc-700'}`}
+                            >
+                                <span className={`block w-4 h-4 rounded-full bg-white shadow-sm transition-transform ${compactSidebar ? 'translate-x-6' : 'translate-x-0'}`} />
+                            </button>
+                        </div>
+                    )}
+
                     {/* Option 1: Gradient */}
                     <div className="flex items-center justify-between p-4 bg-white/5 rounded-xl border border-white/5 hover:border-white/10 transition-colors">
                         <div className="flex flex-col">
@@ -45,11 +63,16 @@ const SettingsModal = ({ onClose, gradientEnabled, onToggleGradient, defaultColo
                     <div className="flex items-center justify-between p-4 bg-white/5 rounded-xl border border-white/5 hover:border-white/10 transition-colors">
                         <div className="flex flex-col">
                             <span className="font-medium text-white">Album Art Theme</span>
-                            <span className="text-xs text-zinc-400">Adapt to current song</span>
+                            <span className="text-xs text-zinc-400">Tints the player from the current cover</span>
                         </div>
+                        <span aria-hidden="true" className="ml-auto mr-3 h-4 w-4 shrink-0 rounded-full ring-1 ring-white/25" style={{ backgroundColor: `rgb(${themeColor})` }} />
                         <button
+                            type="button"
+                            role="switch"
+                            aria-label="Album Art Theme"
+                            aria-checked={useAlbumColor}
                             onClick={() => onSetUseAlbumColor(!useAlbumColor)}
-                            className={`w-12 h-6 rounded-full p-1 transition-colors duration-200 ease-in-out ${useAlbumColor ? 'bg-primary' : 'bg-zinc-700'}`}
+                            className={`w-12 h-6 shrink-0 rounded-full p-1 transition-colors duration-200 ease-in-out ${useAlbumColor ? 'bg-[#be2144]' : 'bg-zinc-700'}`}
                         >
                             <div className={`w-4 h-4 rounded-full bg-white shadow-sm transform transition-transform duration-200 ${useAlbumColor ? 'translate-x-6' : 'translate-x-0'}`} />
                         </button>

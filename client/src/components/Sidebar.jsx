@@ -1,4 +1,4 @@
-import { IoHomeOutline, IoHeartOutline, IoMusicalNote, IoAdd, IoTrashOutline, IoDiscOutline, IoPeopleOutline, IoSyncOutline, IoStatsChart, IoPersonCircleOutline, IoSearchOutline, IoTimeOutline, IoChevronBack, IoChevronForward } from 'react-icons/io5';
+import { IoHomeOutline, IoHeartOutline, IoMusicalNote, IoAdd, IoTrashOutline, IoDiscOutline, IoPeopleOutline, IoSyncOutline, IoStatsChart, IoPersonCircleOutline, IoSearchOutline, IoTimeOutline } from 'react-icons/io5';
 import PlaylistCover from './PlaylistCover';
 import axios from 'axios';
 import { useEffect, useState, useRef } from 'react';
@@ -7,7 +7,7 @@ import { motion } from 'framer-motion';
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
 // --- Scan Progress Component ---
-const ScanProgress = ({ isCollapsed }) => {
+const ScanProgress = () => {
     const [status, setStatus] = useState({ active: false, current: 0, total: 0 });
 
     useEffect(() => {
@@ -46,8 +46,6 @@ const ScanProgress = ({ isCollapsed }) => {
             setStatus(prev => ({ ...prev, active: false }));
         }
     };
-
-    if (isCollapsed) return null; // Hide completely when collapsed
 
     // Minimal View when complete/idle
     if (isComplete || isIdle) {
@@ -103,18 +101,12 @@ const Sidebar = ({
     onSearch,
     onCreatePlaylist,
     onDeletePlaylist,
-    isCollapsed,
-    onToggle,
-    className = "",
-    user // [NEW]
+    user
 }) => {
     const [isCreating, setIsCreating] = useState(false);
     const [newPlaylistName, setNewPlaylistName] = useState('');
     const playlistScrollRef = useRef(null);
     const savedScrollPosition = useRef(0);
-    const [isHovered, setIsHovered] = useState(false);
-
-    const effectiveCollapsed = isCollapsed && !isHovered;
 
     const handleCreateSubmit = (e) => {
         e.preventDefault();
@@ -136,96 +128,74 @@ const Sidebar = ({
         }
     }, [playlists]);
 
-    const collapsedWidth = 80; // Tailwind w-20 (5rem)
-    const expandedWidth = 256; // Tailwind w-64 (16rem)
-
     return (
-        <motion.aside
-            layout
-            className={`desktop-sidebar border-r border-white/5 flex flex-col h-full ${className}`}
-            initial={{ width: isCollapsed ? collapsedWidth : expandedWidth }}
-            animate={{ width: effectiveCollapsed ? collapsedWidth : expandedWidth }}
-            transition={{ type: 'spring', stiffness: 260, damping: 30 }}
-            onMouseEnter={() => setIsHovered(true)}
-            onMouseLeave={() => setIsHovered(false)}
-        >
+        <aside className="desktop-sidebar border-r border-white/5 flex flex-col h-full">
             {/* Logo area */}
-            <div className="desktop-sidebar-heading" data-collapsed={effectiveCollapsed}>
+            <div className="desktop-sidebar-heading">
                 <button type="button" className="desktop-brand" aria-label="DrivePlayer home" onClick={() => onNavigate(null)}>
                     <span><IoDiscOutline size={21} aria-hidden="true" /></span>
-                    {!effectiveCollapsed && <strong>DrivePlayer</strong>}
+                    <strong className="desktop-sidebar-label">DrivePlayer</strong>
                 </button>
-                <button type="button" className="desktop-icon-button"
-                    aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-                    onClick={onToggle}>{isCollapsed ? <IoChevronForward size={16} /> : <IoChevronBack size={16} />}</button>
             </div>
 
             {/* Main Nav */}
-            <nav aria-label="Browse" className={`flex flex-col gap-1 ${effectiveCollapsed ? 'px-2 items-center' : 'px-3'}`}>
-                <NavItem icon={<IoSearchOutline size={20} />} label="Search" onClick={onSearch} isCollapsed={effectiveCollapsed} />
+            <nav aria-label="Browse" className="flex flex-col gap-1 px-3">
+                <NavItem icon={<IoSearchOutline size={20} />} label="Search" onClick={onSearch} />
                 <NavItem
                     icon={<IoHomeOutline size={20} />}
                     label="Home"
                     active={homeActive}
                     onClick={() => onNavigate(null)}
-                    isCollapsed={effectiveCollapsed}
                 />
                 <NavItem
                     icon={<IoHeartOutline size={20} />}
                     label="Favorites"
                     active={currentFolderId === 'favorites'}
                     onClick={() => onNavigate('favorites')}
-                    isCollapsed={effectiveCollapsed}
                 />
                 <NavItem
                     icon={<IoStatsChart size={20} />}
                     label="Charts"
                     active={currentFolderId === 'charts'}
                     onClick={() => onNavigate('charts')}
-                    isCollapsed={effectiveCollapsed}
                 />
             </nav>
 
-            <div className={`my-4 border-b border-white/5 ${effectiveCollapsed ? 'mx-4' : 'mx-6'}`}></div>
+            <div className="mx-6 my-4 border-b border-white/5"></div>
 
             {/* Library Nav */}
-            {!effectiveCollapsed && (
-                <div className="px-6 mb-2">
-                    <span className="text-xs font-bold text-zinc-500 uppercase tracking-wider">Library</span>
-                </div>
-            )}
-            <nav aria-label="Library" className={`flex flex-col gap-1 ${effectiveCollapsed ? 'px-2 items-center' : 'px-3'}`}>
+            <div className="desktop-sidebar-label px-6 mb-2">
+                <span className="text-xs font-bold text-zinc-500 uppercase tracking-wider">Library</span>
+            </div>
+            <nav aria-label="Library" className="flex flex-col gap-1 px-3">
                 <NavItem icon={<IoTimeOutline size={20} />} label="Recently played" active={recentActive}
-                    onClick={() => onNavigate('recents')} isCollapsed={effectiveCollapsed} />
+                    onClick={() => onNavigate('recents')} />
                 <NavItem
                     icon={<IoMusicalNote size={20} />}
                     label="Songs"
                     active={currentFolderId === 'lib:songs'}
                     onClick={() => onNavigate('lib:songs')}
-                    isCollapsed={effectiveCollapsed}
                 />
                 <NavItem
                     icon={<IoDiscOutline size={20} />}
                     label="Albums"
                     active={currentFolderId === 'lib:albums'}
                     onClick={() => onNavigate('lib:albums')}
-                    isCollapsed={effectiveCollapsed}
                 />
                 <NavItem
                     icon={<IoPeopleOutline size={20} />}
                     label="Artists"
                     active={currentFolderId === 'lib:artists'}
                     onClick={() => onNavigate('lib:artists')}
-                    isCollapsed={effectiveCollapsed}
                 />
             </nav>
 
-            <div className={`my-4 border-b border-white/5 ${effectiveCollapsed ? 'mx-4' : 'mx-6'}`}></div>
+            <div className="mx-6 my-4 border-b border-white/5"></div>
 
             {/* Playlists Header */}
-            {!effectiveCollapsed ? (
-                <div className="px-6 flex items-center justify-between mb-2">
-                    <span className="text-xs font-bold text-zinc-500 uppercase tracking-wider">Playlists</span>
+            <div className="relative">
+                <div className="desktop-playlists-heading px-6 flex items-center justify-between mb-2">
+                    <span className="desktop-sidebar-label text-xs font-bold text-zinc-500 uppercase tracking-wider">Playlists</span>
                     <button
                         onClick={() => setIsCreating(true)}
                         className="text-zinc-400 hover:text-white transition-colors"
@@ -234,25 +204,8 @@ const Sidebar = ({
                         <IoAdd size={18} />
                     </button>
                 </div>
-            ) : (
-                <div className="flex justify-center mb-2">
-                    <button
-                        onClick={() => {
-                            if (isCollapsed) onToggle();
-                            setTimeout(() => setIsCreating(true), 300);
-                        }}
-                        className="text-zinc-400 hover:text-white transition-colors p-2"
-                        title="Create Playlist"
-                    >
-                        <IoAdd size={20} />
-                    </button>
-                </div>
-            )}
-
-            {/* Create Playlist Input */}
-            {isCreating && !effectiveCollapsed && (
-                <form onSubmit={handleCreateSubmit} className="px-3 mb-2 animate-in fade-in slide-in-from-top-2">
-                    <div className="relative">
+                {isCreating && (
+                    <form onSubmit={handleCreateSubmit} className="desktop-playlist-form px-3 mb-2 animate-in fade-in slide-in-from-top-2">
                         <input
                             autoFocus
                             type="text"
@@ -263,14 +216,14 @@ const Sidebar = ({
                             onBlur={() => !newPlaylistName && setIsCreating(false)}
                             onKeyDown={(e) => e.key === 'Escape' && setIsCreating(false)}
                         />
-                    </div>
-                </form>
-            )}
+                    </form>
+                )}
+            </div>
 
             {/* Playlists List */}
             <div
                 ref={playlistScrollRef}
-                className={`flex-1 overflow-y-auto custom-scrollbar pb-6 space-y-1 ${effectiveCollapsed ? 'px-2' : 'px-3'}`}
+                className="desktop-sidebar-playlists flex-1 overflow-y-auto custom-scrollbar pb-6 space-y-1 px-3"
                 onScroll={(e) => {
                     // Save scroll position as user scrolls
                     savedScrollPosition.current = e.target.scrollTop;
@@ -283,13 +236,12 @@ const Sidebar = ({
                         active={currentFolderId === playlist.id}
                         onClick={() => onNavigate(playlist.id)}
                         onDelete={(e) => onDeletePlaylist(e, playlist.id)}
-                        isCollapsed={effectiveCollapsed}
                     />
                 ))}
             </div>
 
             {/* Profile Nav (Bottom) */}
-            <div className={`mt-auto ${effectiveCollapsed ? 'px-2' : 'px-3'} mb-2 border-t border-white/5 pt-2`}>
+            <div className="mt-auto px-3 mb-2 border-t border-white/5 pt-2">
                 <NavItem
                     icon={user?.avatar_path ? (
                         <div className="w-5 h-5 rounded-full overflow-hidden border border-white/20">
@@ -301,83 +253,56 @@ const Sidebar = ({
                     label="Profile"
                     active={currentFolderId === 'profile'}
                     onClick={() => onNavigate('profile')}
-                    isCollapsed={effectiveCollapsed}
                 />
             </div>
 
             {/* Scan Progress */}
-            <ScanProgress isCollapsed={effectiveCollapsed} />
-        </motion.aside>
+            <div className="desktop-sidebar-label"><ScanProgress /></div>
+        </aside>
     );
 };
 
-const NavItem = ({ icon, label, active, onClick, isCollapsed }) => (
+const NavItem = ({ icon, label, active, onClick }) => (
     <motion.button
         layout="position"
         onClick={onClick}
         type="button"
         aria-label={label}
+        title={label}
         aria-current={active ? 'page' : undefined}
-        className={`desktop-nav-item flex items-center gap-3 w-full py-2 rounded-lg text-sm font-medium transition-colors duration-200
-            ${isCollapsed ? 'justify-center px-0 h-10 w-10 mx-auto' : 'px-3'}`}
-        title={isCollapsed ? label : ''}
+        className="desktop-nav-item flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm font-medium transition-colors duration-200"
     >
         {icon}
-        {!isCollapsed && (
-            <motion.span
-                layout
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.15 }}
-            >
-                {label}
-            </motion.span>
-        )}
+        <span className="desktop-sidebar-label">{label}</span>
     </motion.button>
 );
 
 
 
-const PlaylistItem = ({ playlist, active, onClick, onDelete, isCollapsed }) => (
+const PlaylistItem = ({ playlist, active, onClick, onDelete }) => (
     <motion.div
         layout="position"
-        onClick={onClick}
-        className={`group flex items-center rounded-lg text-sm transition-colors duration-200 cursor-pointer
+        className={`desktop-playlist-item group flex items-center justify-between px-3 py-2 w-full rounded-lg text-sm transition-colors duration-200
             ${active
                 ? 'bg-white/10 text-white'
                 : 'text-zinc-300 hover:text-white hover:bg-white/5'
             }
-            ${isCollapsed ? 'justify-center p-1 w-12 h-12 mx-auto mb-1' : 'justify-between px-3 py-2 w-full'}`}
-        title={isCollapsed ? playlist.name : ''}
+        `}
     >
-        <div className={`flex items-center ${isCollapsed ? 'justify-center w-full h-full' : 'gap-3 truncate'}`}>
-            <div className={`rounded overflow-hidden shrink-0 ${active ? 'opacity-100' : 'opacity-100'} ${isCollapsed ? 'w-full h-full' : 'w-8 h-8'}`}>
+        <button type="button" onClick={onClick} aria-label={playlist.name} title={playlist.name} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+            <div className="rounded overflow-hidden shrink-0 w-8 h-8">
                 <PlaylistCover playlist={playlist} className="w-full h-full object-cover" />
             </div>
-            {!isCollapsed && (
-                <motion.span
-                    layout
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.15 }}
-                    className="truncate"
-                >
-                    {playlist.name}
-                </motion.span>
-            )}
-        </div>
+            <span className="desktop-sidebar-label truncate">{playlist.name}</span>
+        </button>
 
-        {!isCollapsed && (
-            <button
-                onClick={(e) => { e.stopPropagation(); onDelete(e); }}
-                className="opacity-0 group-hover:opacity-100 p-1.5 text-zinc-500 hover:text-red-400 transition-colors"
-                title="Delete"
-            >
-                <IoTrashOutline size={14} />
-            </button>
-        )}
+        <button
+            onClick={(e) => { e.stopPropagation(); onDelete(e); }}
+            className="desktop-playlist-delete shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-1.5 text-zinc-500 hover:text-red-400 transition-colors"
+            title="Delete"
+        >
+            <IoTrashOutline size={14} />
+        </button>
     </motion.div>
 );
 

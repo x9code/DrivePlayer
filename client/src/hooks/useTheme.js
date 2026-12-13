@@ -95,8 +95,6 @@ export function useTheme() {
 
         const img = new Image();
         img.crossOrigin = "Anonymous";
-        img.src = `${API_BASE}/api/thumbnail/${songId}`;
-
         img.onload = () => {
             try {
                 const canvas = document.createElement('canvas');
@@ -131,6 +129,10 @@ export function useTheme() {
                     }
                 }
 
+                if (maxScore < 0) {
+                    setThemeColor(hexToRgbStr(defaultColor));
+                    return;
+                }
                 const [finalR, finalG, finalB] = forceBrightColor(bestR, bestG, bestB);
                 setThemeColor(`${finalR}, ${finalG}, ${finalB}`);
             } catch (e) {
@@ -140,6 +142,11 @@ export function useTheme() {
         };
 
         img.onerror = () => setThemeColor(hexToRgbStr(defaultColor));
+        img.src = `${API_BASE}/api/thumbnail/${songId}`;
+        return () => {
+            img.onload = null;
+            img.onerror = null;
+        };
     };
 
     return { themeColor, gradientEnabled, setGradientEnabled, extractColor, defaultColor, setDefaultColor, useAlbumColor, setUseAlbumColor };

@@ -9,7 +9,7 @@ const API_BASE = import.meta.env.VITE_API_URL || '';
 
 import { cleanTitle } from '../utils/format';
 
-const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffle, repeatMode, repeatCount, repeatRemaining, onRepeatCountChange, onShuffleToggle, onRepeatToggle, likedSongs = [], toggleLike, themeColor, onAddPlaylist, account }) => {
+const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffle, repeatMode, repeatCount, repeatRemaining, onRepeatCountChange, onShuffleToggle, onRepeatToggle, likedSongs = [], toggleLike, themeColor, useAlbumColor, onAddPlaylist, account }) => {
     const audioRef = useRef(null);
     const [audio, setAudio] = useState(null);
     const attachAudio = useCallback(element => {
@@ -267,6 +267,7 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
             <div
                 data-expanded={isExpanded}
                 data-lyrics={showLyrics}
+                data-album-theme={useAlbumColor}
                 className={`redesign-player fixed z-50 transition-all duration-700 cubic-bezier(0.32, 0.72, 0, 1) overflow-hidden
                     left-0 right-0 mx-auto
                     ${isExpanded

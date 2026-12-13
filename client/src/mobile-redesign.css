@@ -336,7 +336,7 @@
     height: 64px;
     border: 1px solid var(--glass-rim);
     border-radius: 27px;
-    background: radial-gradient(ellipse at left center, rgba(var(--player-tint), .23), transparent 58%), var(--glass-fill);
+    background: radial-gradient(ellipse at left center, rgba(var(--player-tint), .43), transparent 76%), var(--glass-fill);
     box-shadow: var(--glass-shadow) !important;
     -webkit-backdrop-filter: var(--glass-filter);
     backdrop-filter: var(--glass-filter);
@@ -347,7 +347,7 @@
     background: var(--library-surface);
   }
   .redesign-player-backdrop, .mobile-lyrics-sheet {
-    background: radial-gradient(ellipse at 0 0, rgba(var(--player-tint), .28), transparent 62%), var(--library-surface);
+    background: radial-gradient(ellipse at 0 0, rgba(var(--player-tint), .50), transparent 76%), var(--library-surface);
   }
   .redesign-mini {
     --mini-seek-width: 144px;
