@@ -1,4 +1,4 @@
-import { IoHome, IoHeart, IoMusicalNote, IoAdd, IoTrashOutline, IoLibrary, IoDiscOutline, IoPeopleOutline, IoSyncOutline, IoLogoGoogle, IoStatsChart, IoPersonCircleOutline } from 'react-icons/io5';
+import { IoHomeOutline, IoHeartOutline, IoMusicalNote, IoAdd, IoTrashOutline, IoDiscOutline, IoPeopleOutline, IoSyncOutline, IoStatsChart, IoPersonCircleOutline, IoSearchOutline, IoTimeOutline, IoChevronBack, IoChevronForward } from 'react-icons/io5';
 import PlaylistCover from './PlaylistCover';
 import axios from 'axios';
 import { useEffect, useState, useRef } from 'react';
@@ -97,7 +97,10 @@ const ScanProgress = ({ isCollapsed }) => {
 const Sidebar = ({
     playlists,
     currentFolderId,
+    homeActive,
+    recentActive,
     onNavigate,
+    onSearch,
     onCreatePlaylist,
     onDeletePlaylist,
     isCollapsed,
@@ -139,7 +142,7 @@ const Sidebar = ({
     return (
         <motion.aside
             layout
-            className={`bg-black/40 backdrop-blur-xl border-r border-white/5 flex flex-col h-full ${className}`}
+            className={`desktop-sidebar border-r border-white/5 flex flex-col h-full ${className}`}
             initial={{ width: isCollapsed ? collapsedWidth : expandedWidth }}
             animate={{ width: effectiveCollapsed ? collapsedWidth : expandedWidth }}
             transition={{ type: 'spring', stiffness: 260, damping: 30 }}
@@ -147,25 +150,28 @@ const Sidebar = ({
             onMouseLeave={() => setIsHovered(false)}
         >
             {/* Logo area */}
-            <div className={`h-20 flex items-center transition-all duration-300 ${effectiveCollapsed ? 'justify-center p-0' : 'px-6'}`}>
-                <div
-                    className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center backdrop-blur-md border border-white/5"
-                >
-                    <IoLogoGoogle className="text-primary text-xl shrink-0 drop-shadow-[0_0_8px_rgba(var(--theme-color),0.5)]" />
-                </div>
+            <div className="desktop-sidebar-heading" data-collapsed={effectiveCollapsed}>
+                <button type="button" className="desktop-brand" aria-label="DrivePlayer home" onClick={() => onNavigate(null)}>
+                    <span><IoDiscOutline size={21} aria-hidden="true" /></span>
+                    {!effectiveCollapsed && <strong>DrivePlayer</strong>}
+                </button>
+                <button type="button" className="desktop-icon-button"
+                    aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                    onClick={onToggle}>{isCollapsed ? <IoChevronForward size={16} /> : <IoChevronBack size={16} />}</button>
             </div>
 
             {/* Main Nav */}
-            <nav className={`flex flex-col gap-1 ${effectiveCollapsed ? 'px-2 items-center' : 'px-3'}`}>
+            <nav aria-label="Browse" className={`flex flex-col gap-1 ${effectiveCollapsed ? 'px-2 items-center' : 'px-3'}`}>
+                <NavItem icon={<IoSearchOutline size={20} />} label="Search" onClick={onSearch} isCollapsed={effectiveCollapsed} />
                 <NavItem
-                    icon={<IoHome size={20} />}
+                    icon={<IoHomeOutline size={20} />}
                     label="Home"
-                    active={!currentFolderId && currentFolderId !== 'favorites' && !currentFolderId?.startsWith('lib:')}
+                    active={homeActive}
                     onClick={() => onNavigate(null)}
                     isCollapsed={effectiveCollapsed}
                 />
                 <NavItem
-                    icon={<IoHeart size={20} />}
+                    icon={<IoHeartOutline size={20} />}
                     label="Favorites"
                     active={currentFolderId === 'favorites'}
                     onClick={() => onNavigate('favorites')}
@@ -188,7 +194,9 @@ const Sidebar = ({
                     <span className="text-xs font-bold text-zinc-500 uppercase tracking-wider">Library</span>
                 </div>
             )}
-            <nav className={`flex flex-col gap-1 ${effectiveCollapsed ? 'px-2 items-center' : 'px-3'}`}>
+            <nav aria-label="Library" className={`flex flex-col gap-1 ${effectiveCollapsed ? 'px-2 items-center' : 'px-3'}`}>
+                <NavItem icon={<IoTimeOutline size={20} />} label="Recently played" active={recentActive}
+                    onClick={() => onNavigate('recents')} isCollapsed={effectiveCollapsed} />
                 <NavItem
                     icon={<IoMusicalNote size={20} />}
                     label="Songs"
@@ -307,11 +315,10 @@ const NavItem = ({ icon, label, active, onClick, isCollapsed }) => (
     <motion.button
         layout="position"
         onClick={onClick}
-        className={`flex items-center gap-3 w-full py-2 rounded-lg text-sm font-medium transition-colors duration-200
-            ${active
-                ? 'bg-primary/20 text-primary'
-                : 'text-zinc-400 hover:text-white hover:bg-white/5'
-            }
+        type="button"
+        aria-label={label}
+        aria-current={active ? 'page' : undefined}
+        className={`desktop-nav-item flex items-center gap-3 w-full py-2 rounded-lg text-sm font-medium transition-colors duration-200
             ${isCollapsed ? 'justify-center px-0 h-10 w-10 mx-auto' : 'px-3'}`}
         title={isCollapsed ? label : ''}
     >

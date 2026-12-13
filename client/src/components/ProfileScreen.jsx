@@ -1,7 +1,8 @@
 import React, { useState, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import axios from 'axios';
-import { IoPersonCircleOutline, IoHeart, IoMusicalNotes, IoLogOutOutline, IoCameraReverse } from 'react-icons/io5';
+import { IoHeart, IoMusicalNotes, IoLogOutOutline, IoCameraReverse } from 'react-icons/io5';
+import ListeningStats from './ListeningStats';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -9,7 +10,7 @@ const ProfileScreen = ({ likedSongsCount, playlistsCount }) => {
     const { user, logout, updateUser } = useAuth();
     const [isUploading, setIsUploading] = useState(false);
     const [isEditingUsername, setIsEditingUsername] = useState(false);
-    const [newUsername, setNewUsername] = useState(user.username);
+    const [newUsername, setNewUsername] = useState(user?.username || '');
     const fileInputRef = useRef(null);
 
     const handleFileChange = async (e) => {
@@ -58,110 +59,101 @@ const ProfileScreen = ({ likedSongsCount, playlistsCount }) => {
     if (!user) return null;
 
     return (
-        <div className="w-full h-full flex flex-col items-center justify-start pt-20 p-8 text-white animate-in fade-in zoom-in duration-500">
+        <div className="mobile-profile mx-auto flex min-h-full w-full max-w-6xl flex-col items-center px-5 py-7 text-white md:px-10 md:py-10">
+            <div className="flex w-full flex-col items-center md:mb-9 md:flex-row md:justify-between md:gap-4">
+                <div className="mobile-profile-actions order-first flex items-center gap-4 md:order-last">
+                    <button
+                        onClick={logout}
+                        className="flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 text-zinc-400 hover:bg-red-500/10 hover:text-red-500 transition-all border border-white/5 hover:border-red-500/20 active:scale-95 group"
+                        title="Sign Out"
+                    >
+                        <IoLogOutOutline size={18} />
+                        <span className="text-sm font-medium">Sign Out</span>
+                    </button>
+                </div>
 
-            {/* Top Right Actions */}
-            <div className="absolute top-28 right-6 flex items-center gap-4">
-                <button
-                    onClick={logout}
-                    className="flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 text-zinc-400 hover:bg-red-500/10 hover:text-red-500 transition-all border border-white/5 hover:border-red-500/20 active:scale-95 group"
-                    title="Sign Out"
-                >
-                    <IoLogOutOutline size={18} />
-                    <span className="text-sm font-medium">Sign Out</span>
-                </button>
-            </div>
+                {/* Profile Header */}
+                <div className="mobile-profile-header flex min-w-0 flex-col items-center md:flex-row md:gap-5">
+                    <div
+                        className="mobile-profile-avatar relative h-[76px] w-[76px] shrink-0 cursor-pointer rounded-full bg-gradient-to-tr from-[#fa243c] to-[#ff8495] p-0.5 shadow-xl shadow-[#fa243c]/15 group"
+                        onClick={() => fileInputRef.current.click()}
+                    >
+                        <div className="w-full h-full rounded-full bg-black flex items-center justify-center overflow-hidden relative">
+                            {user.avatar_path ? (
+                                <img
+                                    src={`${API_BASE}${user.avatar_path}`}
+                                    alt="Profile"
+                                    className="w-full h-full object-cover"
+                                    onError={(e) => e.target.style.display = 'none'}
+                                />
+                            ) : (
+                                <span className="text-4xl font-bold text-white/90">
+                                    {user.username[0].toUpperCase()}
+                                </span>
+                            )}
 
-            {/* Profile Header */}
-            <div className="flex flex-col items-center mb-12">
-                <div
-                    className="w-32 h-32 rounded-full bg-gradient-to-tr from-purple-600 to-blue-500 p-1 shadow-2xl shadow-purple-500/20 mb-6 relative group cursor-pointer"
-                    onClick={() => fileInputRef.current.click()}
-                >
-                    <div className="w-full h-full rounded-full bg-black flex items-center justify-center overflow-hidden relative">
-                        {user.avatar_path ? (
-                            <img
-                                src={`${API_BASE}${user.avatar_path}`}
-                                alt="Profile"
-                                className="w-full h-full object-cover"
-                                onError={(e) => e.target.style.display = 'none'}
-                            />
-                        ) : (
-                            <span className="text-4xl font-bold text-white/90">
-                                {user.username[0].toUpperCase()}
-                            </span>
-                        )}
+                            {/* Overlay */}
+                            <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                                <IoCameraReverse className="text-white text-2xl" />
+                            </div>
 
-                        {/* Overlay */}
-                        <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                            <IoCameraReverse className="text-white text-2xl" />
+                            {/* Loading */}
+                            {isUploading && (
+                                <div className="absolute inset-0 bg-black/60 flex items-center justify-center z-10">
+                                    <div className="w-8 h-8 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                                </div>
+                            )}
                         </div>
 
-                        {/* Loading */}
-                        {isUploading && (
-                            <div className="absolute inset-0 bg-black/60 flex items-center justify-center z-10">
-                                <div className="w-8 h-8 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Hidden Input */}
-                    <input
-                        type="file"
-                        ref={fileInputRef}
-                        onChange={handleFileChange}
-                        accept="image/*"
-                        className="hidden"
-                    />
-                </div>
-                {isEditingUsername ? (
-                    <div className="flex items-center gap-2 mb-2">
+                        {/* Hidden Input */}
                         <input
-                            value={newUsername}
-                            onChange={(e) => setNewUsername(e.target.value)}
-                            className="bg-white/10 border border-white/20 rounded px-2 py-1 text-white text-xl font-bold focus:outline-none focus:border-primary"
-                            autoFocus
+                            type="file"
+                            ref={fileInputRef}
+                            onChange={handleFileChange}
+                            accept="image/*"
+                            className="hidden"
                         />
-                        <button onClick={handleUsernameUpdate} className="text-green-500 hover:text-green-400 text-sm">Save</button>
-                        <button onClick={() => setIsEditingUsername(false)} className="text-zinc-500 hover:text-zinc-400 text-sm">Cancel</button>
                     </div>
-                ) : (
-                    <div className="flex items-center gap-2 mb-2 group">
-                        <h1 className="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-white to-gray-400">
-                            {user.username}
-                        </h1>
-                        <button onClick={() => setIsEditingUsername(true)} className="opacity-0 group-hover:opacity-100 text-zinc-500 hover:text-white transition-opacity text-sm">
-                            Edit
-                        </button>
-                    </div>
-                )}
-            </div>
-
-            {/* Stats Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 w-full max-w-2xl mb-12">
-                <div className="bg-white/5 border border-white/10 rounded-2xl p-6 flex items-center gap-5 hover:bg-white/10 transition-colors group">
-                    <div className="w-12 h-12 rounded-full bg-pink-500/20 flex items-center justify-center text-pink-500 group-hover:scale-110 transition-transform">
-                        <IoHeart size={24} />
-                    </div>
-                    <div>
-                        <p className="text-zinc-400 text-xs uppercase tracking-wider font-bold mb-1">Liked Songs</p>
-                        <p className="text-3xl font-bold">{likedSongsCount}</p>
-                    </div>
-                </div>
-
-                <div className="bg-white/5 border border-white/10 rounded-2xl p-6 flex items-center gap-5 hover:bg-white/10 transition-colors group">
-                    <div className="w-12 h-12 rounded-full bg-blue-500/20 flex items-center justify-center text-blue-500 group-hover:scale-110 transition-transform">
-                        <IoMusicalNotes size={24} />
-                    </div>
-                    <div>
-                        <p className="text-zinc-400 text-xs uppercase tracking-wider font-bold mb-1">Playlists</p>
-                        <p className="text-3xl font-bold">{playlistsCount}</p>
-                    </div>
+                    {isEditingUsername ? (
+                        <div className="flex items-center gap-2 mb-2">
+                            <input
+                                value={newUsername}
+                                onChange={(e) => setNewUsername(e.target.value)}
+                                className="bg-white/10 border border-white/20 rounded px-2 py-1 text-white text-xl font-bold focus:outline-none focus:border-primary"
+                                autoFocus
+                            />
+                            <button onClick={handleUsernameUpdate} className="text-green-500 hover:text-green-400 text-sm">Save</button>
+                            <button onClick={() => setIsEditingUsername(false)} className="text-zinc-500 hover:text-zinc-400 text-sm">Cancel</button>
+                        </div>
+                    ) : (
+                        <div className="group flex min-w-0 items-center gap-2">
+                            <h1 className="mobile-profile-name truncate text-3xl font-bold tracking-tight text-white">
+                                {user.username}
+                            </h1>
+                            <button onClick={() => setIsEditingUsername(true)} className="mobile-profile-edit shrink-0 px-2 py-1 text-sm text-zinc-400 transition-colors hover:text-white">
+                                Edit
+                            </button>
+                        </div>
+                    )}
                 </div>
             </div>
 
-            <div className="text-zinc-600 text-xs pb-4">
-                DrivePlayer v1.0 • Connected as User {user.username}
+            <ListeningStats key={user.username} account={user.username} />
+
+            <div className="mt-5 flex w-full flex-wrap gap-2.5" aria-label="Library stats">
+                <div className="flex items-center gap-2 rounded-full border border-white/10 px-3 py-2 text-sm text-zinc-300">
+                    <div className="text-[#ff8495]">
+                        <IoHeart size={16} />
+                    </div>
+                    <strong className="font-semibold text-white">{likedSongsCount}</strong> Liked songs
+                </div>
+
+                <div className="flex items-center gap-2 rounded-full border border-white/10 px-3 py-2 text-sm text-zinc-300">
+                    <div className="text-[#ff8495]">
+                        <IoMusicalNotes size={16} />
+                    </div>
+                    <strong className="font-semibold text-white">{playlistsCount}</strong> Playlists
+                </div>
             </div>
         </div>
     );

@@ -1,15 +1,21 @@
-import React, { useRef, useEffect, useState, useMemo } from 'react';
-import { IoPlay, IoPause, IoPlaySkipBack, IoPlaySkipForward, IoShuffle, IoRepeat, IoVolumeHigh, IoVolumeMute, IoChevronDown, IoList, IoHeart, IoHeartOutline, IoMusicalNotes, IoResize, IoExpand, IoMusicalNote, IoAddCircleOutline, IoInformationCircleOutline } from 'react-icons/io5';
+import React, { useCallback, useRef, useEffect, useState, useMemo } from 'react';
+import { IoPlay, IoPause, IoPlaySkipBack, IoPlaySkipForward, IoShuffle, IoRepeat, IoVolumeHigh, IoVolumeMute, IoChevronDown, IoList, IoHeart, IoHeartOutline, IoMusicalNotes, IoResize, IoExpand, IoMusicalNote, IoAddCircleOutline, IoInformationCircleOutline, IoChatboxEllipsesOutline } from 'react-icons/io5';
 import Lyrics from './Lyrics';
 import { useMetadata } from '../hooks/useMetadata';
+import { useListeningTime } from '../hooks/useListeningTime';
 
 // Use environment variable for API URL in production (Vercel), fall back to relative path (proxy) in dev
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
 import { cleanTitle } from '../utils/format';
 
-const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffle, repeatMode, repeatCount, repeatRemaining, onRepeatCountChange, onShuffleToggle, onRepeatToggle, likedSongs = [], toggleLike, themeColor, hasSidebar = false, onAddPlaylist }) => {
+const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffle, repeatMode, repeatCount, repeatRemaining, onRepeatCountChange, onShuffleToggle, onRepeatToggle, likedSongs = [], toggleLike, themeColor, onAddPlaylist, account }) => {
     const audioRef = useRef(null);
+    const [audio, setAudio] = useState(null);
+    const attachAudio = useCallback(element => {
+        audioRef.current = element;
+        setAudio(element);
+    }, []);
     const prevVolumeRef = useRef(1);
     const [progress, setProgress] = React.useState(0);
     const [duration, setDuration] = React.useState(0);
@@ -19,8 +25,9 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
     const [isLosslessModalOpen, setIsLosslessModalOpen] = useState(false);
     const [showInfo, setShowInfo] = useState(false);
     const [artError, setArtError] = useState(false);
-    const [streamUrl, setStreamUrl] = useState(null);
-    const [lyricsPref, setLyricsPref] = useState(() => localStorage.getItem('driveplayer_lyrics_show') === 'true');
+    const [stream, setStream] = useState(null);
+    const songId = currentSong?.id;
+    const streamUrl = stream?.songId === songId ? stream?.url : null;
     const [showLyrics, setShowLyrics] = useState(() => localStorage.getItem('driveplayer_lyrics_show') === 'true');
     const [showRepeatPicker, setShowRepeatPicker] = useState(false);
 
@@ -34,17 +41,26 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
     }, []);
 
     useEffect(() => {
-        localStorage.setItem('driveplayer_lyrics_show', lyricsPref);
-    }, [lyricsPref]);
+        localStorage.setItem('driveplayer_lyrics_show', showLyrics);
+    }, [showLyrics]);
 
     useEffect(() => {
-        // Optimistically open lyrics on track change if user prefers them
-        if (currentSong && lyricsPref) {
-            setShowLyrics(true);
-        }
-    }, [currentSong?.id, lyricsPref]);
+        if (audio) audio.volume = volume;
+    }, [audio, volume]);
 
     const { meta, displayMeta } = useMetadata(currentSong);
+    const lyricsTrack = {
+        title: meta.title || displayMeta.title,
+        artist: meta.artist || currentSong?.artist,
+        album: meta.album || currentSong?.album,
+    };
+    useListeningTime(
+        audio?.dataset.songId === songId ? audio : null,
+        account,
+        songId,
+        lyricsTrack.title,
+        /^unknown artist$/i.test(lyricsTrack.artist?.trim()) ? undefined : lyricsTrack.artist?.trim(),
+    );
 
     // Lock Body Scroll when Expanded
     useEffect(() => {
@@ -62,28 +78,28 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
 
     // Fetch a direct Drive stream URL to avoid proxying audio through our server
     useEffect(() => {
-        if (!currentSong) return;
+        if (!songId) return;
         let cancelled = false;
         
         // Reset playback state for the new song
-        setStreamUrl(null); 
+        setStream(null);
         setProgress(0);
         setDuration(0);
 
         (async () => {
             try {
-                const res = await fetch(`${API_BASE}/api/stream-url/${currentSong.id}`);
+                const res = await fetch(`${API_BASE}/api/stream-url/${songId}`);
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const { url } = await res.json();
-                if (!cancelled) setStreamUrl(url);
+                if (!cancelled) setStream({ songId, url });
             } catch (err) {
                 console.warn('[Player] Direct URL failed, falling back to proxy:', err.message);
                 // Fallback: use the old server-side streaming proxy
-                if (!cancelled) setStreamUrl(`${API_BASE}/api/stream/${currentSong.id}`);
+                if (!cancelled) setStream({ songId, url: `${API_BASE}/api/stream/${songId}` });
             }
         })();
         return () => { cancelled = true; };
-    }, [currentSong?.id]);
+    }, [songId]);
 
     useEffect(() => {
         if (currentSong && audioRef.current) {
@@ -168,11 +184,7 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
                 case 'KeyL':
                     e.preventDefault();
                     if (isExpanded) {
-                        setLyricsPref(prev => {
-                            const newPref = !prev;
-                            setShowLyrics(newPref);
-                            return newPref;
-                        });
+                        setShowLyrics(previous => !previous);
                         setShowInfo(false);
                     }
                     break;
@@ -194,7 +206,7 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [currentSong, setIsPlaying, onNext, onPrev, isExpanded, lyricsPref]);
+    }, [currentSong, setIsPlaying, onNext, onPrev, isExpanded]);
 
 
 
@@ -213,10 +225,19 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
         setProgress(time);
     };
 
-    const handleVolume = (e) => {
-        const vol = e.target.value;
-        setVolume(vol);
-        audioRef.current.volume = vol;
+    const toggleMute = () => {
+        if (volume > 0) {
+            prevVolumeRef.current = volume;
+            setVolume(0);
+        } else {
+            setVolume(prevVolumeRef.current);
+        }
+    };
+
+    const openLyrics = () => {
+        setShowLyrics(true);
+        setShowInfo(false);
+        setIsExpanded(true);
     };
 
     const togglePlay = (e) => {
@@ -242,7 +263,9 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
         <>
             {/* FLOATING CAPSULE PLAYER (Mini) */}
             <div
-                className={`fixed z-50 transition-all duration-700 cubic-bezier(0.32, 0.72, 0, 1) overflow-hidden
+                data-expanded={isExpanded}
+                data-lyrics={showLyrics}
+                className={`redesign-player fixed z-50 transition-all duration-700 cubic-bezier(0.32, 0.72, 0, 1) overflow-hidden
                     left-0 right-0 mx-auto
                     ${isExpanded
                         ? 'bottom-0 w-full h-full rounded-none border-none' // Expanded: Fully cover screen (animate up)
@@ -251,7 +274,8 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
                 onClick={handlePlayerClick}
                 style={{
                     willChange: 'bottom, width, height, border-radius',
-                    background: isExpanded
+                    '--player-tint': themeColor || '117, 64, 84',
+                    background: isExpanded && !isMobile
                         ? '#000000'
                         : undefined,
                     boxShadow: !isExpanded
@@ -261,7 +285,7 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
             >
 
                 {/* Liquid Glass Background — desktop only (too GPU-heavy for mobile) */}
-                <div className={`absolute inset-0 overflow-hidden pointer-events-none -z-10 bg-black transition-opacity duration-1000 ${isExpanded ? 'opacity-100' : 'opacity-0'}`}>
+                <div className={`redesign-player-backdrop absolute inset-0 overflow-hidden pointer-events-none -z-10 bg-black transition-opacity duration-1000 ${isExpanded ? 'opacity-100' : 'opacity-0'}`}>
                     {/* Decorative blur bg: rendered only on desktop */}
                     {!artError && !isMobile && (
                         <img
@@ -275,12 +299,13 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
                 </div>
 
                 {/* --- MINI CONTENT --- */}
-                <div className={`absolute inset-0 flex items-center justify-between px-2 pr-6 transition-all duration-500 ease-out ${isExpanded ? 'opacity-0 pointer-events-none scale-90 translate-y-4' : 'opacity-100 scale-100 translate-y-0 delay-100'}`}>
+                <div inert={isExpanded} aria-hidden={isExpanded} className={`redesign-mini absolute inset-0 flex items-center justify-between px-2 pr-6 transition-all duration-500 ease-out ${isExpanded ? 'opacity-0 pointer-events-none scale-90 translate-y-4' : 'opacity-100 scale-100 translate-y-0 delay-100'}`}>
 
                     {/* Left: Art & Text */}
-                    <div className="flex items-center gap-3 overflow-hidden flex-1">
-                        <div className="w-16 h-16 p-1 flex-shrink-0">
-                            <div className="relative w-full h-full rounded-full overflow-hidden shadow-md">
+                    <div key={isMobile ? currentSong.id : undefined} className="redesign-mini-summary flex items-center gap-3 overflow-hidden flex-1">
+                        <button type="button" className="redesign-mini-open" aria-label="Open Now Playing" onClick={() => setIsExpanded(true)} />
+                        <div className="redesign-mini-art w-16 h-16 p-1 flex-shrink-0">
+                            <div className="redesign-mini-art-tile relative w-full h-full rounded-full overflow-hidden shadow-md">
                                 {/* Fallback Icon (always behind) */}
                                 <div className="absolute inset-0 bg-zinc-800 flex items-center justify-center">
                                     <IoMusicalNotes className="text-zinc-500 text-2xl animate-pulse" />
@@ -291,8 +316,7 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
                                         key={currentSong.id}
                                         src={`${API_BASE}/api/thumbnail/${currentSong.id}`}
                                         alt="Art"
-                                        className={`relative w-full h-full object-cover rounded-full ${!isMobile ? 'animate-[spin_10s_linear_infinite]' : ''}`}
-                                        style={!isMobile ? { animationPlayState: isPlaying ? 'running' : 'paused' } : undefined}
+                                        className="relative w-full h-full object-cover rounded-full"
                                         onError={() => setArtError(true)}
                                     />
                                 )}
@@ -301,61 +325,72 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
                         <div className="flex flex-col overflow-hidden">
                             <div className="flex items-center gap-2 overflow-hidden w-full">
                                 <h3 className="font-semibold text-sm truncate text-white min-w-0">{displayMeta.title}</h3>
-                                <button
-                                    onClick={(e) => { e.stopPropagation(); onAddPlaylist(currentSong); }}
-                                    className="text-zinc-400 hover:text-white transition-colors shrink-0 mt-[3px]"
-                                    title="Add to Playlist"
-                                >
-                                    <IoAddCircleOutline size={18} />
-                                </button>
                             </div>
                             <p className="text-zinc-400 text-xs truncate">{displayMeta.artist}</p>
                         </div>
                     </div>
 
                     {/* Right: Controls */}
-                    <div className="flex items-center gap-2 sm:gap-4" onClick={(e) => e.stopPropagation()}>
-                        <button
-                            type="button"
-                            onClick={(e) => { e.stopPropagation(); toggleLike(currentSong); }}
-                            className={`p-1.5 transition-colors ${isLiked ? 'text-primary' : 'text-zinc-400 hover:text-white'}`}
-                        >
-                            {isLiked ? <IoHeart size={20} className="pointer-events-none" /> : <IoHeartOutline size={20} className="pointer-events-none" />}
-                        </button>
+                    <div className="redesign-mini-controls flex items-center gap-2 sm:gap-4" onClick={(e) => e.stopPropagation()}>
+                        {isMobile && (
+                            <button type="button" className="redesign-mini-lyrics" aria-label="Open lyrics" onClick={openLyrics}>
+                                <IoChatboxEllipsesOutline size={21} aria-hidden="true" />
+                            </button>
+                        )}
+                        {!isMobile && <button type="button" className="desktop-mini-toggle" aria-label="Shuffle" aria-pressed={isShuffle} onClick={onShuffleToggle}>
+                            <IoShuffle size={19} />
+                        </button>}
 
-                        <button type="button" onClick={(e) => { e.stopPropagation(); onPrev(); }} className="p-1.5 text-zinc-300 hover:text-white hidden sm:block">
+                        <button type="button" aria-label="Previous track" onClick={(e) => { e.stopPropagation(); onPrev(); }} className="redesign-mini-previous p-1.5 text-zinc-300 hover:text-white hidden sm:block">
                             <IoPlaySkipBack size={20} className="pointer-events-none" />
                         </button>
 
                         <button
                             type="button"
+                            aria-label={isPlaying ? 'Pause' : 'Play'}
                             onClick={(e) => { e.stopPropagation(); togglePlay(e); }}
-                            className="relative z-10 w-10 h-10 bg-white flex-shrink-0 text-black rounded-full flex items-center justify-center hover:scale-105 transition-transform shadow-lg"
+                            className="redesign-mini-play relative z-10 w-10 h-10 bg-white flex-shrink-0 text-black rounded-full flex items-center justify-center hover:scale-105 transition-transform shadow-lg"
                         >
                             {isPlaying ? <IoPause size={18} className="pointer-events-none" /> : <IoPlay size={20} className="pl-0.5 pointer-events-none" />}
                         </button>
 
-                        <button type="button" onClick={(e) => { e.stopPropagation(); onNext(false); }} className="p-1.5 text-zinc-300 hover:text-white">
+                        <button type="button" aria-label="Next track" onClick={(e) => { e.stopPropagation(); onNext(false); }} className="redesign-mini-next p-1.5 text-zinc-300 hover:text-white">
                             <IoPlaySkipForward size={20} className="pointer-events-none" />
                         </button>
+                        {!isMobile && <button type="button" className="desktop-mini-toggle" aria-label={`Repeat: ${repeatMode}`}
+                            aria-pressed={repeatMode !== 'off'} onClick={onRepeatToggle}><IoRepeat size={19} /></button>}
                     </div>
 
+                    {!isMobile && <div className="desktop-mini-actions">
+                        <button type="button" aria-label={isLiked ? 'Remove from Favorites' : 'Add to Favorites'}
+                            aria-pressed={isLiked} onClick={() => toggleLike(currentSong)}>
+                            {isLiked ? <IoHeart size={19} /> : <IoHeartOutline size={19} />}
+                        </button>
+                        <button type="button" aria-label="Add to Playlist" onClick={() => onAddPlaylist(currentSong)}><IoAddCircleOutline size={19} /></button>
+                        <button type="button" aria-label="Open lyrics" onClick={openLyrics}><IoChatboxEllipsesOutline size={21} /></button>
+                        <button type="button" aria-label={volume > 0 ? 'Mute' : 'Unmute'} onClick={toggleMute}>
+                            {volume > 0 ? <IoVolumeHigh size={20} /> : <IoVolumeMute size={20} />}
+                        </button>
+                    </div>}
+
                     {/* Progress Bar (Attached to bottom of capsule) */}
-                    <div className="absolute bottom-0 left-6 right-6 h-[2px] bg-white/10 rounded-full overflow-hidden">
+                    <div className="redesign-mini-progress absolute bottom-0 left-6 right-6 h-[2px] bg-white/10 rounded-full overflow-hidden">
                         <div
-                            className="h-full bg-primary shadow-[0_0_10px_rgba(29,185,84,0.5)]"
+                            className="h-full"
                             style={{ width: `${duration ? (progress / duration) * 100 : 0}%` }}
                         />
+                        {!isMobile && <input className="desktop-mini-seek" type="range" aria-label="Seek playback" min="0"
+                            max={duration || 0} step="any" value={progress || 0} onChange={handleSeek} disabled={!duration} />}
                     </div>
                 </div>
 
 
                 {/* --- EXPANDED CONTENT --- */}
-                <div className={`absolute inset-0 flex flex-col items-center justify-center transition-all ${isMobile ? 'duration-200' : 'duration-1000 ease-[cubic-bezier(0.2,0.8,0.2,1)] delay-100'} p-8 ${isExpanded ? 'opacity-100 scale-100' : 'opacity-0 pointer-events-none scale-95'}`}>
+                <div inert={!isExpanded} className={`redesign-expanded absolute inset-0 flex flex-col items-center justify-center transition-all ${isMobile ? 'duration-200' : 'duration-1000 ease-[cubic-bezier(0.2,0.8,0.2,1)] delay-100'} p-8 ${isExpanded ? 'opacity-100 scale-100' : 'opacity-0 pointer-events-none scale-95'}`}>
 
                     {/* Header */}
-                    <div className={`absolute top-8 left-8 right-8 flex justify-between items-center text-zinc-400 z-20 pointer-events-none transition-opacity duration-300 ${isMobile && showLyrics ? 'opacity-0' : ''}`}>
-                        <button onClick={(e) => { e.stopPropagation(); setIsExpanded(false); }} className={`glass-button w-10 h-10 rounded-full flex items-center justify-center hover:text-white ${isExpanded ? 'pointer-events-auto' : ''}`}>
+                    <div inert={isMobile && showLyrics} className={`redesign-expanded-header absolute top-8 left-8 right-8 flex justify-between items-center text-zinc-400 z-20 pointer-events-none transition-opacity duration-300 ${isMobile && showLyrics ? 'opacity-0' : ''}`}>
+                        <button aria-label="Minimize player" onClick={(e) => { e.stopPropagation(); setIsExpanded(false); }} className={`glass-button w-10 h-10 rounded-full flex items-center justify-center hover:text-white ${isExpanded ? 'pointer-events-auto' : ''}`}>
                             <IoChevronDown size={24} />
                         </button>
 
@@ -364,12 +399,11 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
                             <button
                                 onClick={(e) => { 
                                     e.stopPropagation(); 
-                                    const newPref = !lyricsPref;
-                                    setLyricsPref(newPref);
-                                    setShowLyrics(newPref); 
+                                    setShowLyrics(previous => !previous);
                                     setShowInfo(false); 
                                 }}
-                                className={`glass-button h-10 px-4 rounded-full flex items-center justify-center gap-2 transition-all ${lyricsPref ? 'bg-primary/20 text-primary border-primary/30' : 'hover:text-white'}`}
+                                aria-pressed={showLyrics}
+                                className={`glass-button h-10 px-4 rounded-full flex items-center justify-center gap-2 transition-all ${showLyrics ? 'bg-primary/20 text-primary border-primary/30' : 'hover:text-white'}`}
                             >
                                 <IoMusicalNote size={16} />
                                 <span className="text-xs font-bold">Lyrics</span>
@@ -390,6 +424,7 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
 
                     {/* Main Content — CSS Grid layout for smooth column animation */}
                     <div
+                        inert={isMobile && showLyrics}
                         className={`w-full h-full z-10 grid items-stretch transition-all duration-700 ease-[cubic-bezier(0.2,0.8,0.2,1)] ${isExpanded ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-12'}`}
                         style={{
                             gridTemplateColumns: isMobile ? '1fr' : (showLyrics ? '2fr 3fr' : '1fr 0fr'),
@@ -401,18 +436,20 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
                     >
 
                         {/* LEFT COLUMN: Album Art + Controls */}
-                        <div className="flex flex-col items-center justify-center gap-6 min-w-0 will-change-transform">
+                        <div className="redesign-now-playing flex flex-col items-center justify-center gap-6 min-w-0 will-change-transform">
 
                             {/* Artwork + Info Card Container */}
                             <div className="relative flex items-center justify-center" style={!isMobile ? { perspective: '1500px' } : undefined}>
                                 {/* 3D Flip Container — 3D transforms disabled on mobile for GPU savings */}
-                                <div className={`relative group transition-all ${isMobile ? 'duration-200' : 'duration-700 ease-[cubic-bezier(0.2,0.8,0.2,1)]'} ${!isMobile ? '[transform-style:preserve-3d]' : ''} ${showLyrics && !isMobile ? 'w-60 h-60 md:w-72 md:h-72' : 'w-72 h-72 md:w-96 md:h-96'} ${!isMobile && showInfo ? '[transform:rotateY(180deg)]' : ''}`}>
+                                <div className={`redesign-now-art relative group transition-all ${isMobile ? 'duration-200' : 'duration-700 ease-[cubic-bezier(0.2,0.8,0.2,1)]'} ${!isMobile ? '[transform-style:preserve-3d]' : ''} ${showLyrics && !isMobile ? 'w-60 h-60 md:w-72 md:h-72' : 'w-72 h-72 md:w-96 md:h-96'} ${!isMobile && showInfo ? '[transform:rotateY(180deg)]' : ''}`}>
 
                                     {/* FRONT FACE: Album Art */}
-                                    <div className={`absolute inset-0 w-full h-full rounded-3xl shadow-[0_30px_60px_rgba(0,0,0,0.6)] overflow-hidden bg-black/20 ring-1 ring-white/10 isolation-isolate [backface-visibility:hidden] ${showInfo ? 'pointer-events-none' : ''}`}>
+                                    <div inert={showInfo} className={`absolute inset-0 w-full h-full rounded-3xl shadow-[0_30px_60px_rgba(0,0,0,0.6)] overflow-hidden bg-black/20 ring-1 ring-white/10 isolation-isolate ${isMobile ? 'transition-opacity duration-300' : '[backface-visibility:hidden]'} ${showInfo && isMobile ? 'opacity-0' : ''}`}>
                                         {/* Like Button Overlay (Top Right) */}
                                         <button
                                             onClick={(e) => { e.stopPropagation(); toggleLike(currentSong); }}
+                                            aria-label={isLiked ? 'Remove from Favorites' : 'Add to Favorites'}
+                                            aria-pressed={isLiked}
                                             className={`absolute top-4 right-4 z-20 p-3 flex items-center justify-center rounded-full backdrop-blur-md transition-all duration-300 shadow-lg
                                                 ${isLiked
                                                     ? 'bg-black/30 text-primary shadow-primary/20 scale-105'
@@ -447,7 +484,8 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
 
                                     {/* BACK FACE: Info Card */}
                                     <div
-                                        className={`absolute inset-0 w-full h-full rounded-3xl shadow-[0_30px_60px_rgba(0,0,0,0.6)] overflow-hidden ring-1 ring-white/10 [backface-visibility:hidden] [transform:rotateY(180deg)] flex flex-col ${!showInfo ? 'pointer-events-none' : ''}`}
+                                        inert={!showInfo}
+                                        className={`absolute inset-0 w-full h-full rounded-3xl shadow-[0_30px_60px_rgba(0,0,0,0.6)] overflow-hidden ring-1 ring-white/10 flex flex-col ${isMobile ? 'bg-[#18151c] transition-opacity duration-300' : '[backface-visibility:hidden] [transform:rotateY(180deg)]'} ${!showInfo && isMobile ? 'opacity-0' : ''}`}
                                         onClick={(e) => e.stopPropagation()}
                                     >
                                         {/* Blurred Album Art Background */}
@@ -655,7 +693,7 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
 
                                 <button
                                     onClick={(e) => { e.stopPropagation(); togglePlay(e); }}
-                                    className={`bg-white text-black rounded-full flex items-center justify-center hover:scale-105 transition-all shadow-[0_0_30px_rgba(255,255,255,0.3)] ${showLyrics ? 'w-16 h-16' : 'w-20 h-20'}`}
+                                    className={`redesign-now-play bg-white text-black rounded-full flex items-center justify-center hover:scale-105 transition-all shadow-[0_0_30px_rgba(255,255,255,0.3)] ${showLyrics ? 'w-16 h-16' : 'w-20 h-20'}`}
                                 >
                                     {isPlaying ? <IoPause size={showLyrics ? 26 : 32} /> : <IoPlay size={showLyrics ? 28 : 36} className="pl-1" />}
                                 </button>
@@ -754,21 +792,14 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
                             <div
                                 className={`h-full min-h-0 rounded-2xl overflow-hidden transition-[opacity,transform] duration-700 ease-[cubic-bezier(0.2,0.8,0.2,1)] will-change-[opacity,transform] ${showLyrics ? 'opacity-100 translate-x-0' : 'opacity-0 translate-x-4 pointer-events-none'}`}
                                 style={{ contain: 'layout style' }}
+                                inert={!showLyrics}
                             >
                                 <Lyrics
-                                    audioRef={audioRef}
-                                    artist={displayMeta.artist}
-                                    title={displayMeta.title}
+                                    key={currentSong.id}
+                                    audio={audio}
+                                    {...lyricsTrack}
                                     duration={duration}
-                                    isExpanded={isExpanded}
-                                    showLyrics={showLyrics}
-                                    onAvailable={(isAvailable) => {
-                                        if (isAvailable && lyricsPref) {
-                                            setShowLyrics(true);
-                                        } else if (!isAvailable) {
-                                            setShowLyrics(false);
-                                        }
-                                    }}
+                                    active={isExpanded && showLyrics}
                                 />
                             </div>
                         )}
@@ -777,70 +808,56 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
                     {/* ═══════ MOBILE FULL-SCREEN LYRICS OVERLAY (Apple Music Style) ═══════ */}
                     {isMobile && (
                         <div
-                            className={`absolute inset-0 z-50 flex flex-col transition-all duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)] ${showLyrics ? 'opacity-100 translate-y-0' : 'opacity-100 translate-y-full pointer-events-none'}`}
+                            className="mobile-lyrics-sheet absolute inset-0 z-50 flex flex-col"
+                            data-open={showLyrics}
+                            inert={!showLyrics}
+                            aria-label="Lyrics"
                             onClick={(e) => e.stopPropagation()}
                         >
-                            {/* Lyrics background — solid dark on mobile for performance */}
-                            <div className="absolute inset-0 z-0 overflow-hidden">
-                                <div className="absolute inset-0 bg-black/95" />
-                            </div>
-
-                            {/* Top bar: close button */}
-                            <div className="relative z-10 flex items-center justify-between px-6 pt-12 pb-4">
+                            <div className="mobile-lyrics-header">
+                                {!artError && <img src={`${API_BASE}/api/thumbnail/${currentSong.id}`} alt="" onError={() => setArtError(true)} />}
+                                <div className="min-w-0 flex-1">
+                                    <h2 className="truncate">{displayMeta.title}</h2>
+                                    <p className="truncate">{displayMeta.artist}</p>
+                                </div>
                                 <button
-                                    onClick={(e) => { e.stopPropagation(); setShowLyrics(false); setLyricsPref(false); }}
-                                    className="glass-button w-10 h-10 rounded-full flex items-center justify-center text-zinc-300 hover:text-white"
+                                    type="button"
+                                    aria-label="Close lyrics"
+                                    onClick={() => setShowLyrics(false)}
+                                    className="glass-button w-11 h-11 shrink-0 rounded-full grid place-items-center text-white"
                                 >
                                     <IoChevronDown size={24} />
                                 </button>
-                                <span className="text-xs font-bold text-primary uppercase tracking-widest">Lyrics</span>
-                                <div className="w-10" /> {/* spacer */}
                             </div>
 
-                            {/* Lyrics content — takes up all available space */}
-                            <div className="relative z-10 flex-1 min-h-0 overflow-hidden px-4">
+                            <div className="mobile-lyrics-content flex-1 min-h-0 overflow-hidden">
                                 <Lyrics
-                                    audioRef={audioRef}
-                                    artist={displayMeta.artist}
-                                    title={displayMeta.title}
+                                    key={currentSong.id}
+                                    audio={audio}
+                                    {...lyricsTrack}
                                     duration={duration}
-                                    isExpanded={isExpanded}
-                                    showLyrics={showLyrics}
-                                    onAvailable={(isAvailable) => {
-                                        if (isAvailable && lyricsPref) {
-                                            setShowLyrics(true);
-                                        } else if (!isAvailable) {
-                                            setShowLyrics(false);
-                                        }
-                                    }}
+                                    active={isExpanded && showLyrics}
                                 />
                             </div>
 
-                            {/* Bottom compact controls */}
-                            <div className="relative z-10 px-6 pb-20 pt-4 space-y-3">
-                                {/* Song info */}
-                                <div className="text-center">
-                                    <h3 className="text-base font-bold text-white truncate">{displayMeta.title}</h3>
-                                    <p className="text-sm text-zinc-400 truncate">{displayMeta.artist}</p>
-                                </div>
-
-                                {/* Progress bar */}
+                            <div className="mobile-lyrics-footer">
                                 <div className="w-full space-y-1">
-                                    <div className="w-full h-1 bg-white/20 rounded-full relative overflow-hidden">
+                                    <div className="mobile-lyrics-seek relative flex items-center">
                                         <input
                                             type="range"
+                                            aria-label="Seek"
                                             min="0"
                                             max={duration || 0}
+                                            step="any"
                                             value={progress || 0}
                                             onChange={handleSeek}
                                             className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-20"
                                         />
-                                        <div
-                                            className="h-full bg-primary rounded-full"
-                                            style={{ width: `${duration ? (progress / duration) * 100 : 0}%` }}
-                                        />
+                                        <div className="w-full h-1 rounded-full overflow-hidden bg-white/20">
+                                            <div className="h-full bg-white/90 rounded-full" style={{ width: `${duration ? (progress / duration) * 100 : 0}%` }} />
+                                        </div>
                                     </div>
-                                    <div className="flex justify-between text-[10px] font-mono text-zinc-500">
+                                    <div className="flex justify-between text-xs tabular-nums text-white/60">
                                         <span>{formatTime(progress)}</span>
                                         <span>{formatTime(duration)}</span>
                                     </div>
@@ -848,16 +865,18 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
 
                                 {/* Playback controls */}
                                 <div className="flex items-center justify-center gap-8">
-                                    <button onClick={(e) => { e.stopPropagation(); onPrev(); }} className="text-white">
+                                    <button type="button" aria-label="Previous track" onClick={onPrev} className="w-11 h-11 grid place-items-center text-white">
                                         <IoPlaySkipBack size={24} />
                                     </button>
                                     <button
-                                        onClick={(e) => { e.stopPropagation(); togglePlay(e); }}
-                                        className="bg-primary text-black rounded-full w-14 h-14 flex items-center justify-center shadow-lg shadow-primary/30"
+                                        type="button"
+                                        aria-label={isPlaying ? 'Pause' : 'Play'}
+                                        onClick={togglePlay}
+                                        className="mobile-lyrics-play rounded-full w-14 h-14 flex items-center justify-center"
                                     >
                                         {isPlaying ? <IoPause size={24} /> : <IoPlay size={26} className="pl-0.5" />}
                                     </button>
-                                    <button onClick={(e) => { e.stopPropagation(); onNext(false); }} className="text-white">
+                                    <button type="button" aria-label="Next track" onClick={() => onNext(false)} className="w-11 h-11 grid place-items-center text-white">
                                         <IoPlaySkipForward size={24} />
                                     </button>
                                 </div>
@@ -866,11 +885,11 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
                     )}
                 </div>
 
-                {/* Audio Element — src is set imperatively via streamUrl state */}
                 {currentSong && streamUrl && (
                     <audio
-                        key={currentSong.id}
-                        ref={audioRef}
+                        key={songId}
+                        data-song-id={songId}
+                        ref={attachAudio}
                         src={streamUrl}
                         onTimeUpdate={handleTimeUpdate}
                         onEnded={() => {
@@ -887,7 +906,7 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
                             // fall back to the server proxy for the current song
                             if (streamUrl && !streamUrl.includes('/api/stream/')) {
                                 console.warn('[Player] Direct URL errored, retrying via proxy...');
-                                setStreamUrl(`${API_BASE}/api/stream/${currentSong.id}`);
+                                setStream({ songId, url: `${API_BASE}/api/stream/${songId}` });
                             } else {
                                 setIsPlaying(false);
                             }

@@ -77,6 +77,13 @@ export function useLibrary(token) {
             return;
         }
 
+        if (folderId === 'profile' || folderId === 'recents') {
+            setFiles([]);
+            setCurrentFolderName(folderId === 'profile' ? 'Profile' : 'Recently played');
+            setLoading(false);
+            return;
+        }
+
         // Special Case: Playlists [NEW]
         const playlist = playlists.find(p => p.id === String(folderId));
         if (playlist) {
@@ -195,10 +202,6 @@ export function useLibrary(token) {
                     setCurrentFolderId(state.folderId);
                     fetchFiles(state.folderId);
                 }
-            } else if (state && state.folderId === 'profile') {
-                setCurrentFolderId('profile');
-                setCurrentFolderName('Profile');
-                setLoading(false);
             } else {
                 setCurrentFolderId(null);
                 fetchFiles(null);
@@ -221,19 +224,19 @@ export function useLibrary(token) {
         }
     }, []);
 
-    const searchFiles = useCallback(async (query) => {
+    const searchFiles = useCallback(async (query, signal) => {
         if (!query.trim()) {
             fetchFiles(currentFolderId);
             return;
         }
         setLoading(true);
         try {
-            const res = await axios.get(`${API_BASE}/api/search?q=${encodeURIComponent(query)}`);
-            setFiles(res.data || []);
+            const res = await axios.get(`${API_BASE}/api/search?q=${encodeURIComponent(query)}`, { signal });
+            if (!signal?.aborted) setFiles(res.data || []);
         } catch (e) {
-            console.error(e);
+            if (!signal?.aborted) console.error(e);
         } finally {
-            setLoading(false);
+            if (!signal?.aborted) setLoading(false);
         }
     }, [currentFolderId, fetchFiles]);
 

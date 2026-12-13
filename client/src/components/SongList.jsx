@@ -1,9 +1,10 @@
 import React, { useState, useMemo } from 'react';
-import { IoPlay, IoArrowBack, IoTimeOutline, IoFilterOutline, IoPencil, IoChevronDown, IoChevronUp, IoHeart, IoHeartOutline, IoAddCircleOutline, IoCloudDownloadOutline, IoEllipsisVertical, IoFolderOpen, IoTrashOutline } from 'react-icons/io5';
+import { IoPlay, IoArrowBack, IoTimeOutline, IoFilterOutline, IoPencil, IoChevronDown, IoChevronUp, IoHeart, IoHeartOutline, IoAddCircleOutline, IoCloudDownloadOutline, IoEllipsisVertical, IoFolderOpen, IoTrashOutline, IoMusicalNote } from 'react-icons/io5';
 import axios from 'axios';
 
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
+const EMPTY_COVERS = [];
 
 // Format Bytes Helper
 const formatSize = (bytes) => {
@@ -22,7 +23,7 @@ const formatDuration = (seconds) => {
     return `${min}:${sec < 10 ? '0' : ''}${sec}`;
 };
 
-const FolderCard = React.memo(({ folder, onFolderClick, onFolderPlay, uploading, customCoverUrl, coverSongIds = [], defaultCover, handleCoverUpload }) => {
+const FolderCard = React.memo(({ folder, onFolderClick, onFolderPlay, uploading, customCoverUrl, coverSongIds = [], defaultCover, handleCoverUpload, featured }) => {
     const [coverIndex, setCoverIndex] = useState(0);
     const [imgSrc, setImgSrc] = useState(null);
     const [showMenu, setShowMenu] = useState(false);
@@ -61,9 +62,9 @@ const FolderCard = React.memo(({ folder, onFolderClick, onFolderPlay, uploading,
             setImgSrc(`${API_BASE}/api/thumbnail/${coverSongIds[0]}`);
             setCoverIndex(0);
         } else {
-            setImgSrc(null);
+            setImgSrc(defaultCover);
         }
-    }, [localHasCustomCover, customCoverUrl, coverSongIds, folder.id]);
+    }, [localHasCustomCover, customCoverUrl, coverSongIds, folder.id, defaultCover]);
 
     const handleImageError = () => {
         // If custom cover fails, fall back to thumbnails
@@ -72,7 +73,7 @@ const FolderCard = React.memo(({ folder, onFolderClick, onFolderPlay, uploading,
                 setImgSrc(`${API_BASE}/api/thumbnail/${coverSongIds[0]}`);
                 setCoverIndex(0);
             } else {
-                setImgSrc(null);
+                setImgSrc(defaultCover);
             }
             return;
         }
@@ -84,19 +85,20 @@ const FolderCard = React.memo(({ folder, onFolderClick, onFolderPlay, uploading,
             setCoverIndex(nextIndex);
         } else {
             // All options exhausted
-            setImgSrc(null);
+            setImgSrc(imgSrc === defaultCover ? null : defaultCover);
         }
     };
 
     return (
         <div
             onClick={() => onFolderClick(folder.id)}
-            className="group bg-white/5 backdrop-blur-2xl border border-white/10 hover:bg-white/10 hover:border-white/20 transition-all duration-500 p-3 rounded-[2rem] cursor-pointer flex flex-col gap-3 shadow-2xl hover:shadow-[0_20px_40px_rgba(0,0,0,0.5)] hover:-translate-y-1 relative"
+            className={`mobile-folder-card group bg-white/5 backdrop-blur-2xl border border-white/10 hover:bg-white/10 hover:border-white/20 transition-all duration-500 p-3 rounded-[2rem] cursor-pointer flex flex-col gap-3 shadow-2xl hover:shadow-[0_20px_40px_rgba(0,0,0,0.5)] hover:-translate-y-1 relative ${featured ? 'mobile-folder-featured' : ''}`}
         >
-            <div className="relative w-full aspect-square rounded-2xl shadow-lg flex items-center justify-center overflow-hidden bg-zinc-800/50">
+            <div className="mobile-folder-art relative w-full aspect-square rounded-2xl shadow-lg flex items-center justify-center overflow-hidden bg-zinc-800/50">
                 {imgSrc ? (
                     <img
                         src={imgSrc}
+                        loading={featured ? 'lazy' : undefined}
                         onError={handleImageError}
                         alt={folder.name}
                         className={`w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-110 ${uploading === folder.id ? 'opacity-50 blur-sm' : ''} will-change-transform`}
@@ -115,7 +117,7 @@ const FolderCard = React.memo(({ folder, onFolderClick, onFolderPlay, uploading,
                 )}
 
                 {/* Edit Button (Top-Left) */}
-                <div className="absolute left-3 top-3 opacity-0 group-hover:opacity-100 transition-all duration-300 z-10">
+                <div className="mobile-folder-edit absolute left-3 top-3 opacity-0 group-hover:opacity-100 transition-all duration-300 z-10">
                     <label
                         onClick={(e) => e.stopPropagation()}
                         className="inline-flex items-center justify-center bg-black/40 hover:bg-black/60 backdrop-blur-md text-white rounded-full p-2 shadow-lg hover:scale-105 cursor-pointer border border-white/10"
@@ -143,8 +145,8 @@ const FolderCard = React.memo(({ folder, onFolderClick, onFolderPlay, uploading,
                 )}
 
                 {/* Play Button (Bottom-Right) — Compact */}
-                <div className="absolute right-3 bottom-3 translate-y-4 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-500 ease-out z-10">
-                    <div
+                <div className="mobile-folder-play absolute right-3 bottom-3 translate-y-4 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-500 ease-out z-10">
+                    <button type="button" aria-label={`Shuffle ${folder.name}`}
                         onClick={(e) => {
                             e.stopPropagation();
                             onFolderPlay(folder.id);
@@ -152,13 +154,13 @@ const FolderCard = React.memo(({ folder, onFolderClick, onFolderPlay, uploading,
                         className="bg-white/90 rounded-full p-2.5 text-black shadow-xl hover:scale-105 transition-transform hover:bg-white"
                         title="Play Folder (Shuffle)"
                     >
-                        <IoPlay size={16} className="pl-0.5 text-black" />
-                    </div>
+                        <IoPlay size={16} className="pl-0.5" />
+                    </button>
                 </div>
             </div>
 
             {/* Footer: Folder Name + 3-Dot Menu */}
-            <div className="flex items-start justify-between gap-2 px-1 pb-1">
+            <div className="mobile-folder-caption flex items-start justify-between gap-2 px-1 pb-1">
                 <div className="flex flex-col gap-0.5 min-w-0 flex-1">
                     <h4 className="font-semibold text-[15px] leading-tight text-gray-100 line-clamp-2 w-full" title={folder.name}>{folder.name}</h4>
                     <p className="text-[11px] font-medium text-gray-400">Folder</p>
@@ -374,7 +376,8 @@ const MobileActionMenu = ({ file, isLiked, toggleLike, onAddPlaylist }) => {
         <div className="relative md:hidden">
             <button
                 onClick={handleOpen}
-                className="p-2 text-zinc-400 hover:text-white transition-colors"
+                type="button" aria-label="Track options"
+                className="mobile-track-action p-2 text-zinc-400 hover:text-white transition-colors"
             >
                 <IoEllipsisVertical size={20} />
             </button>
@@ -423,17 +426,25 @@ const MobileActionMenu = ({ file, isLiked, toggleLike, onAddPlaylist }) => {
     );
 };
 
-const SongRow = React.memo(({ file, index, isCurrent, onPlay, cleanTitle, isLiked, toggleLike, onAddPlaylist, playCount }) => {
+const SongRow = React.memo(({ file, index, isCurrent, onPlay, cleanTitle, isLiked, toggleLike, onAddPlaylist, playCount, showArtwork }) => {
     return (
         <div
             onClick={() => onPlay(file)}
-            className={`group grid grid-cols-[32px_1fr_100px] md:grid-cols-[48px_1fr_140px] items-center gap-4 px-4 py-3.5 rounded-2xl cursor-pointer transition-all duration-300 border border-transparent 
+            data-current={isCurrent}
+            data-artwork={showArtwork}
+            className={`mobile-track-row group grid grid-cols-[32px_1fr_100px] md:grid-cols-[48px_1fr_140px] items-center gap-4 px-4 py-3.5 rounded-2xl cursor-pointer transition-all duration-300 border border-transparent
                 ${isCurrent ? 'bg-white/10 backdrop-blur-md border-white/5 shadow-lg' : 'hover:bg-white/5 hover:backdrop-blur-sm hover:border-white/5'}
             `}
         >
             {/* Play/Index Column */}
-            <div className="text-zinc-400 text-center text-xs font-semibold flex justify-center items-center h-full">
-                {isCurrent ? (
+            <div className="mobile-track-index text-zinc-400 text-center text-xs font-semibold flex justify-center items-center h-full" aria-hidden="true">
+                {showArtwork ? (
+                    <>
+                        <IoMusicalNote size={17} />
+                        <img src={`${API_BASE}/api/thumbnail/${encodeURIComponent(file.id)}`} alt="" loading="lazy"
+                            onError={event => { event.currentTarget.hidden = true; }} />
+                    </>
+                ) : isCurrent ? (
                     <Equalizer />
                 ) : (
                     <>
@@ -498,14 +509,6 @@ const SongRow = React.memo(({ file, index, isCurrent, onPlay, cleanTitle, isLike
                 <span className="hidden md:inline min-w-[60px] whitespace-nowrap text-right text-zinc-500">{formatSize(file.size)}</span>
             </div>
         </div>
-    );
-}, (prevProps, nextProps) => {
-    return (
-        prevProps.file.id === nextProps.file.id &&
-        prevProps.isCurrent === nextProps.isCurrent &&
-        prevProps.isLiked === nextProps.isLiked &&
-        prevProps.playCount === nextProps.playCount &&
-        prevProps.index === nextProps.index
     );
 });
 
@@ -590,19 +593,14 @@ const SongList = ({
     files, currentSong, onPlay, onFolderClick, onFolderPlay, loading,
     cleanTitle, likedSongs = [], toggleLike, onAddPlaylist,
     activePlaylist, onRenamePlaylist, playCounts = {},
-    viewMode = 'grid', onCoverUpload, uploadingFolderId, refreshTrigger
+    viewMode = 'grid', onCoverUpload, uploadingFolderId, refreshTrigger, mobileHome = false, recentTracks = [], onPlayRecent, emptyMessage, showTrackArtwork = false
 }) => {
-
-    // We use the centralized upload handler and uploading state from App.jsx
-    const handleCoverUploadLocal = onCoverUpload;
-    const isUploading = (id) => uploadingFolderId === id;
-
-    // Separate content
     const folders = files.filter(f => f.mimeType === 'application/vnd.google-apps.folder');
     const songs = files.filter(f => f.mimeType !== 'application/vnd.google-apps.folder');
+    const showShelf = mobileHome && viewMode === 'grid';
 
     return (
-        <div className="w-full max-w-7xl mx-auto pb-40 pt-4 px-5 md:px-10">
+        <div data-mobile-home={mobileHome} className="mobile-song-list w-full max-w-7xl mx-auto pb-40 pt-4 px-5 md:px-10">
 
             {/* Playlist Header (Only if activePlaylist is present) */}
             {activePlaylist && (
@@ -617,25 +615,26 @@ const SongList = ({
 
             {/* Folder Grid (Spotify Cards) */}
             {folders.length > 0 && !activePlaylist && (
-                <div className="mb-14">
-                    <h3 className="text-xl font-bold mb-6 text-white/90 px-1">Folders</h3>
-                    <div className={viewMode === 'grid'
-                        ? "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6"
+                <div className="mobile-folders mb-14">
+                    <h2 className="mobile-section-title text-xl font-bold mb-6 text-white/90 px-1">{mobileHome ? 'From your Drive' : 'Folders'}</h2>
+                    <div className={showShelf ? 'mobile-featured-shelf' : viewMode === 'grid'
+                        ? "mobile-folder-grid grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6"
                         : "flex flex-col gap-1"
                     }>
-                        {folders.map(folder => {
-                            const customCoverUrl = `${API_BASE}/api/folder/cover/${folder.id}?t=${refreshTrigger || Date.now()}`;
+                        {folders.map((folder, index) => {
+                            const customCoverUrl = `${API_BASE}/api/folder/cover/${folder.id}?t=${refreshTrigger || 0}`;
 
                             return viewMode === 'grid' ? (
                                 <FolderCard
                                     key={folder.id}
                                     folder={folder}
+                                    featured={showShelf}
                                     onFolderClick={onFolderClick}
                                     onFolderPlay={onFolderPlay}
                                     uploading={uploadingFolderId}
                                     customCoverUrl={customCoverUrl}
-                                    coverSongIds={folder.coverSongIds || []}
-                                    defaultCover={null}
+                                    coverSongIds={folder.coverSongIds || EMPTY_COVERS}
+                                    defaultCover={showShelf && index === 0 ? '/covers/record-prism.webp' : null}
                                     handleCoverUpload={onCoverUpload}
                                 />
                             ) : (
@@ -646,7 +645,7 @@ const SongList = ({
                                     onFolderPlay={onFolderPlay}
                                     uploading={uploadingFolderId}
                                     customCoverUrl={customCoverUrl}
-                                    coverSongIds={folder.coverSongIds || []}
+                                    coverSongIds={folder.coverSongIds || EMPTY_COVERS}
                                     defaultCover={null}
                                     handleCoverUpload={onCoverUpload}
                                 />
@@ -656,16 +655,28 @@ const SongList = ({
                 </div>
             )}
 
+            {mobileHome && recentTracks.length > 0 && (
+                <section aria-labelledby="mobile-recents-title" className="mobile-recents">
+                    <h2 id="mobile-recents-title" className="mobile-section-title">Recently played</h2>
+                    {recentTracks.map((file, index) => (
+                        <SongRow key={file.id} file={file} index={index} showArtwork
+                            isCurrent={currentSong?.id === file.id} onPlay={onPlayRecent}
+                            isLiked={likedSongs.some(song => song.id === file.id)}
+                            toggleLike={toggleLike} onAddPlaylist={onAddPlaylist} />
+                    ))}
+                </section>
+            )}
+
             {/* Sections Divider if both exist */}
             {folders.length > 0 && songs.length > 0 && !activePlaylist && <div className="mb-8 border-b border-white/5" />}
 
             {/* Song List Table */}
             {songs.length > 0 && (
                 <div>
-                    {!activePlaylist && <h3 className="text-xl font-bold mb-4 text-white/90 px-1">Tracks</h3>}
+                    {!activePlaylist && <h3 className="mobile-section-title text-xl font-bold mb-4 text-white/90 px-1">Tracks</h3>}
 
                     {/* Table Header */}
-                    <div className="grid grid-cols-[32px_1fr_100px] md:grid-cols-[48px_1fr_140px] items-center gap-4 px-4 py-3 border-b border-white/5 text-zinc-500 text-xs font-semibold mb-2 uppercase tracking-widest">
+                    <div className="hidden md:grid grid-cols-[48px_1fr_140px] items-center gap-4 px-4 py-3 border-b border-white/5 text-zinc-500 text-xs font-semibold mb-2 uppercase tracking-widest">
                         <span className="text-center">#</span>
                         <span className="pl-1">Title</span>
                         <span className="text-right flex items-center justify-end gap-1">Size</span>
@@ -684,6 +695,7 @@ const SongList = ({
                                 toggleLike={toggleLike}
                                 onAddPlaylist={onAddPlaylist}
                                 playCount={playCounts[file.id]}
+                                showArtwork={mobileHome || showTrackArtwork}
                             />
                         ))}
                     </div>
@@ -697,10 +709,10 @@ const SongList = ({
                 </div>
             )}
 
-            {!loading && files.length === 0 && (
+            {!loading && files.length === 0 && recentTracks.length === 0 && (
                 <div className="text-center py-32 text-zinc-500">
-                    <p className="text-lg font-medium">No contents found</p>
-                    <p className="text-sm">Try exploring other folders</p>
+                    <p className="text-lg font-medium">{emptyMessage || 'No contents found'}</p>
+                    {!emptyMessage && <p className="text-sm">Try exploring other folders</p>}
                 </div>
             )}
         </div>

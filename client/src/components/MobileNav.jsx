@@ -1,36 +1,33 @@
-import React from 'react';
-import { IoHome, IoHomeOutline, IoSearch, IoSearchOutline, IoLibrary, IoLibraryOutline, IoHeart, IoHeartOutline, IoPerson, IoPersonOutline } from 'react-icons/io5';
+import { IoGrid, IoGridOutline, IoSearch, IoSearchOutline, IoHeart, IoHeartOutline, IoPerson, IoPersonOutline } from 'react-icons/io5';
 
 const MobileNav = ({ activeTab, onNavigate }) => {
     
     const navItems = [
-        { id: 'root', label: 'Home', icon: IoHomeOutline, activeIcon: IoHome },
+        { id: 'root', label: 'Library', icon: IoGridOutline, activeIcon: IoGrid },
         { id: 'search', label: 'Search', icon: IoSearchOutline, activeIcon: IoSearch },
-        { id: 'favorites', label: 'Liked', icon: IoHeartOutline, activeIcon: IoHeart },
+        { id: 'favorites', label: 'Favorites', icon: IoHeartOutline, activeIcon: IoHeart },
         { id: 'profile', label: 'Profile', icon: IoPersonOutline, activeIcon: IoPerson },
     ];
 
     return (
-        <div className="md:hidden fixed bottom-0 left-0 right-0 h-[68px] z-50 bg-[#0c0c0c] border-t border-white/5 pb-safe shadow-[0_-5px_20px_rgba(0,0,0,0.5)]">
-            <div className="flex items-center justify-around h-full px-2">
+        <nav className="mobile-library-nav md:hidden fixed z-40" aria-label="Music library"
+            style={{ '--active-tab': Math.max(0, navItems.findIndex(item => item.id === activeTab)) }}>
                 {navItems.map((item) => {
                     const isActive = activeTab === item.id;
                     const Icon = isActive ? item.activeIcon : item.icon;
                     return (
                         <button
                             key={item.id}
+                            type="button"
+                            aria-current={isActive ? 'page' : undefined}
                             onClick={() => onNavigate(item.id)}
-                            className={`flex flex-col items-center justify-center w-16 h-full gap-1 transition-colors ${isActive ? 'text-primary' : 'text-zinc-400 hover:text-white'}`}
                         >
-                            <Icon size={24} className={isActive ? 'animate-in zoom-in duration-300' : ''} />
-                            <span className="text-[10px] font-medium tracking-wide">
-                                {item.label}
-                            </span>
+                            <Icon size={21} aria-hidden="true" />
+                            <span>{item.label}</span>
                         </button>
                     );
                 })}
-            </div>
-        </div>
+        </nav>
     );
 };
 

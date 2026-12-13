@@ -4,8 +4,9 @@
 <head>
   <meta charset="UTF-8" />
   <link rel="icon" type="image/svg+xml" href="/icon.svg" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#000000" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="theme-color" content="#121115" media="(max-width: 767px)" />
+  <meta name="theme-color" content="#000000" media="(min-width: 768px)" />
   <link rel="manifest" href="/manifest.json" />
   <title>DrivePlayer</title>
   <style>
@@ -20,11 +21,12 @@
     }
     #initial-loader.hidden { opacity: 0; pointer-events: none; }
     .loader-logo {
+      --loader-glow: 124,111,205;
       width: 56px; height: 56px;
       border-radius: 16px;
       background: linear-gradient(135deg, #7c6fcd, #5a4fa0);
       display: flex; align-items: center; justify-content: center;
-      box-shadow: 0 0 40px rgba(124,111,205,0.4);
+      box-shadow: 0 0 40px rgba(var(--loader-glow),0.4);
       animation: pulse 2s ease-in-out infinite;
     }
     .loader-logo svg { width: 28px; height: 28px; fill: white; }
@@ -42,8 +44,16 @@
     }
     @keyframes spin { to { transform: rotate(360deg); } }
     @keyframes pulse {
-      0%, 100% { transform: scale(1); box-shadow: 0 0 40px rgba(124,111,205,0.4); }
-      50% { transform: scale(1.05); box-shadow: 0 0 60px rgba(124,111,205,0.6); }
+      0%, 100% { transform: scale(1); box-shadow: 0 0 40px rgba(var(--loader-glow),0.4); }
+      50% { transform: scale(1.05); box-shadow: 0 0 60px rgba(var(--loader-glow),0.6); }
+    }
+    @media (max-width: 767px) {
+      body, #initial-loader { background: #121115; }
+      .loader-logo {
+        --loader-glow: 250,36,60;
+        background: linear-gradient(145deg, #ff7282, #fa243c);
+      }
+      .loader-spinner { border-top-color: #fa243c; }
     }
   </style>
 </head>

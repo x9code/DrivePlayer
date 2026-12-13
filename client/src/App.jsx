@@ -1,13 +1,16 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo, lazy, Suspense } from 'react'
+import { flushSync } from 'react-dom';
 import { Analytics } from "@vercel/analytics/react"
 import { BrowserRouter, useLocation } from 'react-router-dom'; // [NEW]
 import axios from 'axios';
 import SongList from './components/SongList'
 import Sidebar from './components/Sidebar' // [NEW]
 import ConfirmModal from './components/ConfirmModal'
-import HorizontalFolderNavigation from './components/HorizontalFolderNavigation'
+import DesktopHome from './components/DesktopHome'
 import MobileNav from './components/MobileNav' // [NEW]
-import { IoSearchOutline, IoCloseOutline, IoHeart, IoHeartOutline, IoSettingsOutline, IoArrowBack, IoFilterOutline, IoChevronDown, IoChevronUp, IoPlay, IoLibrary, IoCloudDownloadOutline, IoGridOutline, IoListOutline, IoShuffle } from 'react-icons/io5'
+import { IoSearchOutline, IoCloseOutline, IoHeart, IoHeartOutline, IoSettingsOutline, IoArrowBack, IoFilterOutline, IoChevronDown, IoChevronUp, IoPlay, IoLibrary, IoCloudDownloadOutline, IoGridOutline, IoListOutline, IoShuffle, IoDiscOutline, IoPersonOutline } from 'react-icons/io5'
+import './mobile-redesign.css';
+import './desktop-redesign.css';
 
 // Lazy-loaded: only downloaded when needed (reduces initial bundle)
 const Player = lazy(() => import('./components/Player'));
@@ -24,6 +27,8 @@ import { cleanTitle } from './utils/format';
 import { AuthProvider, useAuth } from './context/AuthContext'; // [NEW]
 import { useTheme } from './hooks/useTheme';
 import { useLibrary } from './hooks/useLibrary';
+import { useListeningHistory } from './hooks/useListeningHistory';
+import { recentlyPlayed } from './utils/listeningHistory';
 
 // Null fallback for lazy modals (no visual flash since they're overlays)
 const NullFallback = () => null;
@@ -63,6 +68,9 @@ function AppContent() {
     extractColor(currentSong?.id);
   }, [currentSong?.id, useAlbumColor]);
   const mainScrollRef = useRef(null); // Ref for main scroll container
+  const mobileSearchRef = useRef(null);
+  const desktopSearchRef = useRef(null);
+  const searchRequest = useRef(null);
   const isGoingBack = useRef(false); // Track if navigating back
 
   // Disable browser's auto scroll restoration — we manage it ourselves
@@ -114,6 +122,8 @@ function AppContent() {
   };
 
   const handleGoHome = () => {
+    clearTimeout(searchTimeout.current);
+    searchRequest.current?.abort();
     setSearchQuery('');
     setIsSearching(false);
     setCurrentFolderId(null);
@@ -125,6 +135,8 @@ function AppContent() {
 
   // Nav helper for Sidebar
   const handleSidebarNavigate = (id) => {
+    clearTimeout(searchTimeout.current);
+    searchRequest.current?.abort();
     if (id === null) {
       handleGoHome();
     } else if (id === 'favorites') {
@@ -142,13 +154,14 @@ function AppContent() {
       fetchFiles('charts');
       setCurrentFolderName('Top 20 Charts');
       window.history.pushState({ folderId: 'charts' }, '', '?folder=charts');
-    } else if (id === 'profile') {
+    } else if (id === 'profile' || id === 'recents') {
       setSearchQuery('');
       setIsSearching(false);
-      setCurrentFolderId('profile');
-      setCurrentFolderName('Profile');
+      setCurrentFolderId(id);
+      setFiles([]);
+      setCurrentFolderName(id === 'profile' ? 'Profile' : 'Recently played');
       loading && setLoading(false);
-      window.history.pushState({ folderId: 'profile' }, '', '?folder=profile');
+      window.history.pushState({ folderId: id }, '', `?folder=${id}`);
     } else if (id.startsWith('lib:')) {
       handleFolderClick(id);
     } else {
@@ -316,13 +329,14 @@ function AppContent() {
   const handleSearchChange = (e) => {
     const q = e.target.value;
     setSearchQuery(q);
-
-    if (searchTimeout.current) {
-      clearTimeout(searchTimeout.current);
-    }
+    setIsSearching(Boolean(q.trim()));
+    clearTimeout(searchTimeout.current);
+    searchRequest.current?.abort();
 
     searchTimeout.current = setTimeout(() => {
-      searchFiles(q);
+      const request = new AbortController();
+      searchRequest.current = request;
+      searchFiles(q, request.signal);
     }, 500);
   };
 
@@ -332,11 +346,15 @@ function AppContent() {
     if (searchTimeout.current) {
       clearTimeout(searchTimeout.current);
     }
+    searchRequest.current?.abort();
     fetchFiles(currentFolderId);
   };
 
   // Navigation Logic
   const handleFolderClick = (folderId) => {
+    clearTimeout(searchTimeout.current);
+    searchRequest.current?.abort();
+    if (mobileActiveTab === 'search') setMobileActiveTab('root');
     // Save current scroll position
     if (mainScrollRef.current) {
       const key = currentFolderId || 'root';
@@ -405,11 +423,11 @@ function AppContent() {
   }, [currentFolderId]);
 
   // Playback Handlers
-  const handlePlay = (song) => {
+  const handlePlay = (song, tracks = sortedFiles) => {
     if (currentSong?.id === song.id) {
       setIsPlaying(!isPlaying);
     } else {
-      const currentSongs = sortedFiles.filter(f => f.mimeType !== 'application/vnd.google-apps.folder');
+      const currentSongs = tracks.filter(f => f.mimeType !== 'application/vnd.google-apps.folder');
       setQueue(currentSongs);
       setCurrentSong({ ...song, title: song.title || cleanTitleCallback(song.name) });
       setIsPlaying(true);
@@ -432,7 +450,7 @@ function AppContent() {
   };
 
   const handleShufflePlay = async () => {
-    const songList = sortedFiles.filter(f => f.mimeType !== 'application/vnd.google-apps.folder');
+    const songList = isRecentView ? recentTracks : sortedFiles.filter(f => f.mimeType !== 'application/vnd.google-apps.folder');
     if (songList.length > 0) {
       setQueue(songList);
       const randomIndex = Math.floor(Math.random() * songList.length);
@@ -443,7 +461,7 @@ function AppContent() {
       return;
     }
 
-    const rootId = rootFolderId.current || currentFolderId;
+    const rootId = isRecentView ? null : rootFolderId.current || currentFolderId;
     if (rootId) {
       setLoading(true);
       try {
@@ -631,12 +649,18 @@ function AppContent() {
   const headerLeft = !isMobile ? (isSidebarCollapsed ? sidebarCollapsedWidth : sidebarExpandedWidth) : 0;
 
   const handleMobileNav = (tab) => {
+      if (tab === 'search') {
+          flushSync(() => {
+              setMobileActiveTab('search');
+              if (currentFolderId === 'profile' || ['lib:albums', 'lib:artists'].includes(currentFolderId)) handleGoHome();
+          });
+          if (mainScrollRef.current) mainScrollRef.current.scrollTop = 0;
+          mobileSearchRef.current?.focus({ preventScroll: true });
+          return;
+      }
       setMobileActiveTab(tab);
       if (tab === 'root') {
           handleGoHome();
-      } else if (tab === 'search') {
-          // Focus search, keep current view until they type
-          if (mainScrollRef.current) mainScrollRef.current.scrollTop = 0;
       } else if (tab === 'favorites') {
           handleSidebarNavigate('favorites');
       } else if (tab === 'profile') {
@@ -654,19 +678,37 @@ function AppContent() {
       }
   }, [currentFolderId, isSearching, isMobile]);
 
+  const isLibraryRoot = currentFolderId === null || currentFolderId === rootFolderId.current;
+  const isMobileHome = isMobile && isLibraryRoot && !isSearching && mobileActiveTab !== 'search';
+  const isDesktopHome = !isMobile && isLibraryRoot && !isSearching;
+  const isRecentView = currentFolderId === 'recents' && !isSearching;
+  const listeningHistory = useListeningHistory(isMobileHome || isDesktopHome || isRecentView ? user?.username : undefined);
+  const recentTracks = useMemo(() => recentlyPlayed(listeningHistory?.records || [], isRecentView ? 100 : isMobile ? 8 : 16), [listeningHistory, isRecentView, isMobile]);
+  const playRecent = song => handlePlay(song, recentTracks);
+  const homeFolders = isDesktopHome ? sortedFiles.filter(file => file.mimeType === 'application/vnd.google-apps.folder') : [];
+  const homeTracks = isDesktopHome ? sortedFiles.filter(file => file.mimeType !== 'application/vnd.google-apps.folder') : [];
+  const hasMobileLibrary = currentFolderId !== 'profile' && !['lib:albums', 'lib:artists'].includes(currentFolderId);
+  const mobileFolderCount = sortedFiles.filter(file => file.mimeType === 'application/vnd.google-apps.folder').length;
+  const mobileTrackCount = sortedFiles.length - mobileFolderCount;
+  const mobileSummary = [
+    mobileFolderCount && `${mobileFolderCount} ${mobileFolderCount === 1 ? 'folder' : 'folders'}`,
+    mobileTrackCount && `${mobileTrackCount} ${mobileTrackCount === 1 ? 'track' : 'tracks'}`,
+  ].filter(Boolean).join(' · ');
+
   return (
-    <div className="min-h-screen bg-transparent text-white selection:bg-primary selection:text-black relative z-0">
-      {/* Base Background Layer (Always Black) */}
-      <div className="fixed inset-0 bg-darker -z-50" />
+    <div data-mobile-home={isMobileHome} data-desktop-home={isDesktopHome}
+      style={{ '--desktop-sidebar-width': `${headerLeft}px` }}
+      className="mobile-redesign driveplayer-shell min-h-screen bg-transparent text-white selection:bg-primary selection:text-black relative z-0">
+      <div className="library-base-layer fixed inset-0 bg-darker -z-50" />
 
       {/* Dynamic Background Gradient (Conditional) */}
       {/* Mobile: single flat gradient (no radial layers, no opacity transition = no composite layer churn) */}
       {/* Desktop: rich multi-layer radial gradient with smooth fade */}
       <div
-        className={`fixed inset-0 pointer-events-none -z-10 ${!isMobile ? 'transition-opacity duration-1000' : ''} ${gradientEnabled ? 'opacity-100' : 'opacity-0'}`}
+        className={`library-ambient-layer fixed inset-0 pointer-events-none -z-10 ${!isMobile ? 'transition-opacity duration-1000' : ''} ${gradientEnabled ? 'opacity-100' : 'opacity-0'}`}
         style={{
           background: isMobile
-            ? `linear-gradient(180deg, rgba(${themeColor}, 0.12) 0%, rgba(5,5,5,1) 50%)`
+            ? `linear-gradient(180deg, rgba(${themeColor}, 0.12) 0%, transparent 50%)`
             : `
             linear-gradient(to bottom, rgba(0,0,0,0.8) 0%, rgba(0,0,0,0) 160px),
             radial-gradient(circle at 50% -30%, rgba(${themeColor}, 0.5) 0%, transparent 90%),
@@ -683,7 +725,10 @@ function AppContent() {
           <Sidebar
             playlists={playlists}
             currentFolderId={currentFolderId}
+            homeActive={isDesktopHome}
+            recentActive={isRecentView}
             onNavigate={handleSidebarNavigate}
+            onSearch={() => desktopSearchRef.current?.focus()}
             onCreatePlaylist={handleCreatePlaylist}
             onDeletePlaylist={handleDeletePlaylist}
             isCollapsed={isSidebarCollapsed}
@@ -695,30 +740,35 @@ function AppContent() {
 
       {/* Header - Glassmorphism Refined */}
       <header
-        className="fixed top-0 right-0 z-40 h-20 flex items-center px-6 justify-between transition-all duration-300 glass-surface"
+        className="library-topbar fixed top-0 right-0 z-40 h-20 flex items-center px-6 justify-between transition-all duration-300 glass-surface"
         style={{ left: `${headerLeft}px` }}
       >
-        <div className="flex items-center gap-3 min-w-0 mr-4">
+        <div className="library-topbar-leading flex items-center gap-3 min-w-0 mr-4">
           {((currentFolderId && currentFolderId !== rootFolderId.current) || isSearching || mobileActiveTab === 'search') && (
             <button onClick={handleBack} className="glass-button w-10 h-10 rounded-full flex items-center justify-center text-white hover:scale-105 shrink-0" title="Go Back">
               <IoArrowBack size={20} />
             </button>
           )}
-          {(!isMobile || mobileActiveTab !== 'search') && (
+          {isMobile ? (
+            <button type="button" className="library-wordmark" onClick={handleGoHome} aria-label="DrivePlayer library">
+              <span><IoDiscOutline size={20} /></span><strong>DrivePlayer</strong>
+            </button>
+          ) : !isDesktopHome && (
             <div className="flex items-center gap-3 min-w-0">
-              <h1 className="text-xl font-semibold tracking-tight md:block truncate drop-shadow-sm">{currentFolderName || 'DrivePlayer'}</h1>
+              <h1 className="text-xl font-semibold tracking-tight md:block truncate drop-shadow-sm">{isSearching ? 'Search' : currentFolderName || 'DrivePlayer'}</h1>
             </div>
           )}
         </div>
 
-        {/* Search Bar - Centered on Mobile if Active Tab is Search */}
-        <div className={`relative w-full max-w-sm mx-4 ${isMobile && mobileActiveTab === 'search' ? 'block flex-1' : 'hidden md:block'}`}>
+        {/* Desktop search */}
+        <div className="desktop-search relative w-full max-w-sm mx-4 hidden md:block">
           <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
             <IoSearchOutline className="text-white/40 text-lg" />
           </div>
           <input
-            autoFocus={isMobile && mobileActiveTab === 'search'}
-            type="text"
+            ref={desktopSearchRef}
+            type="search"
+            aria-label="Search your Drive"
             className="block w-full pl-10 pr-10 py-2.5 rounded-full leading-5 bg-white/5 border border-white/10 text-gray-200 placeholder-white/30 focus:outline-none focus:bg-white/10 focus:ring-1 focus:ring-white/20 transition-all backdrop-blur-md shadow-lg"
             placeholder="Search..."
             value={searchQuery}
@@ -726,6 +776,8 @@ function AppContent() {
           />
           {searchQuery && (
             <button
+              type="button"
+              aria-label="Clear search"
               onClick={clearSearch}
               className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-white"
             >
@@ -734,7 +786,7 @@ function AppContent() {
           )}
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="library-topbar-actions flex items-center gap-2 sm:gap-3">
 
           {/* Sort Button - Only show if there are files to sort */}
           {sortedFiles.some(f => f.mimeType !== 'application/vnd.google-apps.folder') && (
@@ -788,7 +840,7 @@ function AppContent() {
           )}
 
           {/* [NEW] View Toggle (Grid/List) - Only show if current view has folders */}
-          {(files || []).some(f => f.mimeType === 'application/vnd.google-apps.folder') && (
+          {!isDesktopHome && (files || []).some(f => f.mimeType === 'application/vnd.google-apps.folder') && (
             <div className="relative">
               <button
                 onClick={() => setShowViewMenu(!showViewMenu)}
@@ -831,17 +883,17 @@ function AppContent() {
           )}
 
           {/* Shuffle Button (Compact) */}
-          <button
+          {(!isMobile ? !isRecentView || recentTracks.length > 0 : isMobileHome && sortedFiles.length > 0) && <button
             onClick={handleShufflePlay}
             className="glass-button w-10 h-10 rounded-full flex items-center justify-center text-zinc-300 hover:text-white hover:scale-105"
             title="Shuffle Play"
           >
             <IoShuffle size={20} />
-          </button>
+          </button>}
 
           {/* Download Folder Button - Only show when inside a real Drive folder */}
           {currentFolderId &&
-            !['profile', 'favorites', 'charts'].includes(currentFolderId) &&
+            !['profile', 'favorites', 'charts', 'recents'].includes(currentFolderId) &&
             !currentFolderId.startsWith('lib:') && (
               <button
                 onClick={() => window.open(`${API_BASE}/api/download/folder/${currentFolderId}`, '_blank')}
@@ -852,14 +904,19 @@ function AppContent() {
               </button>
             )}
 
-          {/* Settings Button - Only on Desktop, moved to profile on Mobile */}
-          {!isMobile && (
+          {/* Settings also remain accessible from the mobile profile. */}
+          {(!isMobile || currentFolderId === 'profile') && (
             <button
               onClick={() => setShowSettings(true)}
               className="glass-button w-10 h-10 rounded-full flex items-center justify-center text-zinc-300 hover:text-white hover:scale-105"
               title="Settings"
             >
               <IoSettingsOutline className="text-xl" />
+            </button>
+          )}
+          {isMobileHome && (
+            <button type="button" title="Open profile" className="mobile-home-profile" onClick={() => handleMobileNav('profile')}>
+              <IoPersonOutline size={18} aria-hidden="true" />
             </button>
           )}
         </div>
@@ -869,13 +926,33 @@ function AppContent() {
 
 
       {/* Main Content - Fixed Layout for Glass Effect */}
-      <main ref={mainScrollRef} className={`fixed inset-0 pt-20 overflow-y-auto custom-scrollbar md:pb-32 pb-48 z-0 transition-all duration-300 ${!isMobile ? (isSidebarCollapsed ? 'pl-20' : 'pl-64') : ''}`}>
+      <main ref={mainScrollRef} className={`library-viewport fixed inset-0 pt-20 overflow-y-auto custom-scrollbar md:pb-32 pb-48 z-0 transition-all duration-300 ${currentSong ? 'has-mini-player' : ''} ${!isMobile ? (isSidebarCollapsed ? 'pl-20' : 'pl-64') : ''}`}>
+        {isMobileHome && <h1 className="sr-only">Library</h1>}
+        {isMobile && !isMobileHome && (hasMobileLibrary || mobileActiveTab === 'search') && (
+          <section className="mobile-library-intro" aria-labelledby="mobile-library-title">
+            <div key={isSearching ? 'search' : currentFolderId || 'root'} className="mobile-library-title-row">
+              <div className="min-w-0">
+                <h1 id="mobile-library-title">{mobileActiveTab === 'search' || isSearching ? 'Search' : currentFolderName || 'Library'}</h1>
+                {!loading && mobileSummary && <p>{mobileSummary}</p>}
+              </div>
+              {!loading && sortedFiles.length > 0 && (
+                <button type="button" className="mobile-shuffle" onClick={handleShufflePlay}><IoShuffle size={19} /> Shuffle</button>
+              )}
+            </div>
+            <div className="mobile-search">
+              <IoSearchOutline size={21} aria-hidden="true" />
+              <input ref={mobileSearchRef} type="search" aria-label="Search your Drive" placeholder="Search your Drive"
+                enterKeyHint="search" value={searchQuery} onChange={handleSearchChange} />
+              {searchQuery && <button type="button" aria-label="Clear search" onClick={clearSearch}><IoCloseOutline size={21} /></button>}
+            </div>
+          </section>
+        )}
 
-        {currentFolderId === 'profile' ? (
+        {currentFolderId === 'profile' && !isSearching ? (
           <Suspense fallback={<div className="h-full flex items-center justify-center"><div className="w-8 h-8 border-2 border-white/10 border-t-primary rounded-full animate-spin" /></div>}>
             <ProfileScreen likedSongsCount={(likedSongs || []).length} playlistsCount={(playlists || []).length} />
           </Suspense>
-        ) : currentFolderId === 'lib:albums' ? (
+        ) : currentFolderId === 'lib:albums' && !isSearching ? (
           <Suspense fallback={<div className="h-full flex items-center justify-center"><div className="w-8 h-8 border-2 border-white/10 border-t-primary rounded-full animate-spin" /></div>}>
             <AlbumGridLazy
               files={files}
@@ -885,7 +962,7 @@ function AppContent() {
               viewMode={viewMode}
             />
           </Suspense>
-        ) : currentFolderId === 'lib:artists' ? (
+        ) : currentFolderId === 'lib:artists' && !isSearching ? (
           <Suspense fallback={<div className="h-full flex items-center justify-center"><div className="w-8 h-8 border-2 border-white/10 border-t-primary rounded-full animate-spin" /></div>}>
             <ArtistGridLazy
               files={files}
@@ -894,21 +971,32 @@ function AppContent() {
               onShuffle={handleArtistShuffle}
             />
           </Suspense>
-        ) : ((currentFolderId === null || currentFolderId === rootFolderId.current) && files.some(f => f.mimeType === 'application/vnd.google-apps.folder')) ? (
-          <HorizontalFolderNavigation
-            folders={files.filter(f => f.mimeType === 'application/vnd.google-apps.folder')}
+        ) : isDesktopHome ? (
+          <DesktopHome
+            folders={homeFolders}
+            playlists={playlists}
+            loading={loading}
+            recentTracks={recentTracks}
+            currentSong={currentSong}
+            onPlayRecent={playRecent}
+            onNavigate={handleSidebarNavigate}
             onFolderClick={handleFolderClick}
             onFolderPlay={handleFolderPlay}
             onCoverUpload={handleCoverUpload}
+            uploadingFolderId={uploadingFolderId}
             refreshTrigger={refreshTrigger}
-          />
+          >
+            {homeTracks.length > 0 && <SongList files={homeTracks} playCounts={playCounts} currentSong={currentSong}
+              onPlay={handlePlay} cleanTitle={cleanTitleCallback} likedSongs={likedSongs} toggleLike={toggleLike}
+              onAddPlaylist={setSongToAdd} />}
+          </DesktopHome>
         ) : (
           <SongList
-            files={currentFolderId === 'charts' ? files : sortedFiles}
+            files={isRecentView ? recentTracks : currentFolderId === 'charts' ? files : sortedFiles}
             playCounts={playCounts}
-            loading={loading}
+            loading={isRecentView ? !listeningHistory && Boolean(user?.username) : loading}
             currentSong={currentSong}
-            onPlay={handlePlay}
+            onPlay={isRecentView ? playRecent : handlePlay}
             onFolderClick={handleFolderClick}
             onFolderPlay={handleFolderPlay}
             cleanTitle={cleanTitleCallback}
@@ -918,6 +1006,11 @@ function AppContent() {
             activePlaylist={playlists.find(p => p.id === currentFolderId)}
             onRenamePlaylist={handleRenamePlaylist}
             viewMode={viewMode}
+            mobileHome={isMobileHome}
+            showTrackArtwork={isRecentView}
+            recentTracks={isMobileHome ? recentTracks : undefined}
+            onPlayRecent={playRecent}
+            emptyMessage={isRecentView ? 'Tracks you play in this browser will appear here.' : undefined}
             onCoverUpload={handleCoverUpload}
             uploadingFolderId={uploadingFolderId}
             refreshTrigger={refreshTrigger}
@@ -929,6 +1022,7 @@ function AppContent() {
       <Suspense fallback={<NullFallback />}>
         <Player
           currentSong={currentSong}
+          account={user?.username}
           isPlaying={isPlaying}
           setIsPlaying={setIsPlaying}
           onNext={handleNext}
@@ -944,7 +1038,6 @@ function AppContent() {
           likedSongs={likedSongs}
           toggleLike={toggleLike}
           themeColor={themeColor}
-          hasSidebar={!isMobile}
           onAddPlaylist={(song) => setSongToAdd(song)}
         />
       </Suspense>

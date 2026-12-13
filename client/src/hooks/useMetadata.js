@@ -3,27 +3,26 @@ import axios from 'axios';
 import { cleanTitle } from '../utils/format';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
+const EMPTY_METADATA = { title: null, artist: null, album: null };
 
 export function useMetadata(song) {
-    const [meta, setMeta] = useState({ title: null, artist: null, album: null });
+    const [result, setResult] = useState(null);
+    const songId = song?.id;
+    const meta = result?.songId === songId && result?.data ? result.data : EMPTY_METADATA;
 
     useEffect(() => {
-        if (!song) {
-            setMeta({ title: null, artist: null, album: null });
-            return;
-        }
+        if (!songId) return;
+        const request = new AbortController();
 
-        // Clear previous song's metadata immediately
-        setMeta({ title: null, artist: null, album: null });
-
-        // Fetch full metadata for extra fields (album, etc.)
-        axios.get(`${API_BASE}/api/metadata/${song.id}`)
-            .then(res => setMeta(res.data))
+        axios.get(`${API_BASE}/api/metadata/${songId}`, { signal: request.signal })
+            .then(({ data }) => {
+                if (!request.signal.aborted) setResult({ songId, data });
+            })
             .catch(err => {
-                console.error("Metadata fetch error:", err);
-                setMeta({ title: null, artist: null, album: null });
+                if (!request.signal.aborted) console.error('Metadata fetch error:', err);
             });
-    }, [song?.id]);
+        return () => request.abort();
+    }, [songId]);
 
     const displayMeta = useMemo(() => {
         if (!song) return { title: '', artist: '' };
