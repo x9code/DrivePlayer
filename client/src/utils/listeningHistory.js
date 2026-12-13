@@ -33,6 +33,11 @@ export function listeningDay(date = new Date()) {
     return date.getFullYear() * 10_000 + (date.getMonth() + 1) * 100 + date.getDate();
 }
 
+export function artistKey(artist) {
+    const key = artist?.trim().toLowerCase();
+    return key === 'unknown artist' ? '' : key;
+}
+
 export async function addListeningTime(account, track, secondsByDay) {
     const database = await openDatabase();
     const lastPlayed = Date.now();

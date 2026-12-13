@@ -592,7 +592,7 @@ const PlaylistHeader = ({ playlist, onRename, onCoverUpload, uploading, refreshT
 const SongList = ({
     files, currentSong, onPlay, onFolderClick, onFolderPlay, loading,
     cleanTitle, likedSongs = [], toggleLike, onAddPlaylist,
-    activePlaylist, onRenamePlaylist, playCounts = {},
+    activePlaylist, onRenamePlaylist, playCounts = {}, trackHeadingAction,
     viewMode = 'grid', onCoverUpload, uploadingFolderId, refreshTrigger, mobileHome = false, recentTracks = [], onPlayRecent, emptyMessage, showTrackArtwork = false
 }) => {
     const folders = files.filter(f => f.mimeType === 'application/vnd.google-apps.folder');
@@ -673,7 +673,12 @@ const SongList = ({
             {/* Song List Table */}
             {songs.length > 0 && (
                 <div>
-                    {!activePlaylist && <h3 className="mobile-section-title text-xl font-bold mb-4 text-white/90 px-1">Tracks</h3>}
+                    {!activePlaylist && (
+                        <div className="flex items-baseline justify-between gap-3">
+                            <h3 className="mobile-section-title text-xl font-bold mb-4 text-white/90 px-1">Tracks</h3>
+                            {trackHeadingAction}
+                        </div>
+                    )}
 
                     {/* Table Header */}
                     <div className="hidden md:grid grid-cols-[48px_1fr_140px] items-center gap-4 px-4 py-3 border-b border-white/5 text-zinc-500 text-xs font-semibold mb-2 uppercase tracking-widest">

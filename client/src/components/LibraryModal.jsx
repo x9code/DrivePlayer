@@ -1,48 +1,20 @@
-import React, { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { IoClose, IoAdd, IoMusicalNote, IoTrashOutline, IoArrowBack, IoPlay, IoPencil } from 'react-icons/io5';
+import PlaylistCover from './PlaylistCover';
 import SongList from './SongList';
 import axios from 'axios';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
+const AnimatedPanel = motion.div;
 
-const LibraryModal = ({ onClose, onPlay, currentSong, cleanTitle, likedSongs, toggleLike, playlists = [], onPlaylistUpdate }) => {
-    // const [playlists, setPlaylists] = useState([]); // Use prop
+const LibraryModal = ({
+    onClose, onPlay, currentSong, cleanTitle, likedSongs, toggleLike, playlists = [], onPlaylistUpdate, onDeletePlaylist,
+    onCoverUpload, uploadingFolderId, refreshTrigger,
+}) => {
     const [selectedPlaylist, setSelectedPlaylist] = useState(null);
     const [isCreating, setIsCreating] = useState(false);
     const [newPlaylistName, setNewPlaylistName] = useState('');
-    const [cacheBuster, setCacheBuster] = useState(Date.now());
-
-    const handleCoverUpload = async (playlistId, file) => {
-        if (!file) return;
-        if (file.size > 5 * 1024 * 1024) {
-            alert("Image too large (Max 5MB)");
-            return;
-        }
-
-        const formData = new FormData();
-        formData.append('folderId', playlistId); // Reusing logic
-        formData.append('image', file);
-
-        try {
-            await axios.post(`${API_BASE}/api/folder/cover`, formData, {
-                headers: { 'Content-Type': 'multipart/form-data' }
-            });
-            setCacheBuster(Date.now()); // Force refresh
-        } catch (error) {
-            console.error("Upload failed", error);
-            alert("Failed to upload cover");
-        }
-    };
-
-    // No local refresh needed, App handles it
-    // const refreshPlaylists = () => {
-    //     setPlaylists(PlaylistManager.getAll());
-    // };
-
-    // useEffect(() => {
-    //     refreshPlaylists();
-    // }, []);
 
     const handleCreate = async (e) => {
         e.preventDefault();
@@ -62,20 +34,6 @@ const LibraryModal = ({ onClose, onPlay, currentSong, cleanTitle, likedSongs, to
         }
     };
 
-    const handleDelete = async (e, id) => {
-        e.stopPropagation();
-        if (confirm("Delete this playlist?")) {
-            try {
-                await axios.delete(`${API_BASE}/api/playlists/${id}`);
-                onPlaylistUpdate();
-                if (selectedPlaylist?.id === id) setSelectedPlaylist(null);
-            } catch (error) {
-                console.error("Delete failed", error);
-                alert("Failed to delete playlist");
-            }
-        }
-    };
-
     const handlePlaylistClick = (playlist) => {
         setSelectedPlaylist(playlist);
     };
@@ -85,12 +43,13 @@ const LibraryModal = ({ onClose, onPlay, currentSong, cleanTitle, likedSongs, to
     };
 
     return (
-        <div className="fixed inset-0 z-[60] bg-black/80 backdrop-blur-xl flex flex-col">
+        <div className="fixed inset-0 z-[60] bg-black/80 backdrop-blur-xl flex flex-col"
+            role="dialog" aria-labelledby="playlist-manager-title">
             {/* Header */}
             <div className="flex items-center justify-between p-6 border-b border-white/5 bg-black/20">
                 <div className="flex items-center gap-4">
                     {selectedPlaylist ? (
-                        <button onClick={handleBack} className="text-zinc-400 hover:text-white transition-colors">
+                        <button type="button" onClick={handleBack} aria-label="Back to playlists" className="text-zinc-400 hover:text-white transition-colors">
                             <IoArrowBack size={24} />
                         </button>
                     ) : (
@@ -100,8 +59,8 @@ const LibraryModal = ({ onClose, onPlay, currentSong, cleanTitle, likedSongs, to
                     )}
 
                     <div>
-                        <h2 className="text-2xl font-bold text-white">
-                            {selectedPlaylist ? selectedPlaylist.name : 'Your Library'}
+                        <h2 id="playlist-manager-title" className="text-2xl font-bold text-white">
+                            {selectedPlaylist ? selectedPlaylist.name : 'Manage playlists'}
                         </h2>
                         <p className="text-xs text-zinc-400">
                             {selectedPlaylist
@@ -113,6 +72,8 @@ const LibraryModal = ({ onClose, onPlay, currentSong, cleanTitle, likedSongs, to
                 </div>
 
                 <button
+                    type="button"
+                    aria-label="Close playlist manager"
                     onClick={onClose}
                     className="w-10 h-10 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center transition-colors"
                 >
@@ -121,7 +82,7 @@ const LibraryModal = ({ onClose, onPlay, currentSong, cleanTitle, likedSongs, to
             </div>
 
             {/* Content */}
-            <motion.div
+            <AnimatedPanel
                 className="flex-1 overflow-y-auto custom-scrollbar p-6"
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -135,7 +96,7 @@ const LibraryModal = ({ onClose, onPlay, currentSong, cleanTitle, likedSongs, to
                         {selectedPlaylist.songs.length > 0 && (
                             <div className="mb-6 flex gap-4">
                                 <button
-                                    onClick={() => onPlay(selectedPlaylist.songs[0])} // Should ideally play full playlist queue
+                                    onClick={() => onPlay(selectedPlaylist.songs[0], selectedPlaylist.songs)}
                                     className="bg-primary text-black px-6 py-3 rounded-full font-bold flex items-center gap-2 hover:scale-105 transition-transform"
                                 >
                                     <IoPlay size={20} /> Play All
@@ -146,7 +107,7 @@ const LibraryModal = ({ onClose, onPlay, currentSong, cleanTitle, likedSongs, to
                         <SongList
                             files={selectedPlaylist.songs}
                             currentSong={currentSong}
-                            onPlay={onPlay}
+                            onPlay={song => onPlay(song, selectedPlaylist.songs)}
                             // Disable folder clicks inside playlist (shouldn't have folders anyway)
                             onFolderClick={() => { }}
                             onFolderPlay={() => { }}
@@ -161,7 +122,8 @@ const LibraryModal = ({ onClose, onPlay, currentSong, cleanTitle, likedSongs, to
                     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
 
                         {/* Create New Card */}
-                        <div
+                        <button
+                            type="button"
                             onClick={() => setIsCreating(true)}
                             className="aspect-square bg-white/5 border border-white/5 border-dashed rounded-2xl hover:bg-white/10 hover:border-white/20 transition-all cursor-pointer flex flex-col items-center justify-center gap-2 group"
                         >
@@ -169,34 +131,28 @@ const LibraryModal = ({ onClose, onPlay, currentSong, cleanTitle, likedSongs, to
                                 <IoAdd size={24} />
                             </div>
                             <span className="font-medium text-zinc-400 group-hover:text-white">New Playlist</span>
-                        </div>
+                        </button>
 
                         {/* Playlist Cards */}
-                        {playlists.map(playlist => {
-                            // Cover Logic
-                            const customCoverUrl = `${API_BASE}/api/folder/cover/${playlist.id}?t=${Date.now()}`; // specific caching might be better but this works for now if we use a state
-                            // Better: use a single cacheBuster state for the whole list or per item. 
-                            // Let's use a state in the component.
-
-                            return (
-                                <PlaylistCard
-                                    key={playlist.id}
-                                    playlist={playlist}
-                                    onClick={handlePlaylistClick}
-                                    onDelete={handleDelete}
-                                    onUpload={handleCoverUpload}
-                                    cacheBuster={cacheBuster}
-                                />
-                            );
-                        })}
+                        {playlists.map(playlist => (
+                            <PlaylistCard
+                                key={playlist.id}
+                                playlist={playlist}
+                                onClick={handlePlaylistClick}
+                                onDelete={onDeletePlaylist}
+                                onUpload={onCoverUpload}
+                                uploading={uploadingFolderId === playlist.id}
+                                refreshTrigger={refreshTrigger}
+                            />
+                        ))}
                     </div>
                 )}
-            </motion.div>
+            </AnimatedPanel>
 
             {/* Create Modal Overlay */}
             {isCreating && (
                 <div className="fixed inset-0 z-[70] bg-black/60 flex items-center justify-center p-4">
-                    <motion.div
+                    <AnimatedPanel
                         className="bg-zinc-900 border border-white/10 p-6 rounded-2xl w-full max-w-sm shadow-2xl"
                         initial={{ opacity: 0, scale: 0.9, y: 16 }}
                         animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -229,7 +185,7 @@ const LibraryModal = ({ onClose, onPlay, currentSong, cleanTitle, likedSongs, to
                                 </button>
                             </div>
                         </form>
-                    </motion.div>
+                    </AnimatedPanel>
                 </div>
             )}
         </div>
@@ -237,66 +193,19 @@ const LibraryModal = ({ onClose, onPlay, currentSong, cleanTitle, likedSongs, to
 };
 
 // Sub-component for performance and cleaner logic
-const PlaylistCard = ({ playlist, onClick, onDelete, onUpload, cacheBuster }) => {
-    const defaultCover = playlist.songs.length > 0
-        ? `${import.meta.env.VITE_API_URL || ''}/api/thumbnail/${playlist.songs[0].id}`
-        : null;
-
-    const customCoverUrl = `${import.meta.env.VITE_API_URL || ''}/api/folder/cover/${playlist.id}?t=${cacheBuster}`;
-    const [imgSrc, setImgSrc] = useState(customCoverUrl);
-    const [uploading, setUploading] = useState(false);
-
-    // Reset when cacheBuster changes
-    useEffect(() => {
-        setImgSrc(`${import.meta.env.VITE_API_URL || ''}/api/folder/cover/${playlist.id}?t=${cacheBuster}`);
-    }, [cacheBuster, playlist.id]);
-
-    const handleFileChange = async (e) => {
-        const file = e.target.files[0];
-        if (!file) return;
-        setUploading(true);
-        await onUpload(playlist.id, file);
-        setUploading(false);
-    };
-
+const PlaylistCard = ({ playlist, onClick, onDelete, onUpload, uploading, refreshTrigger }) => {
     return (
-        <div
-            onClick={() => onClick(playlist)}
-            className="group relative aspect-square bg-zinc-900 border border-white/5 rounded-2xl overflow-hidden hover:scale-[1.02] transition-all cursor-pointer shadow-lg"
-        >
-            {/* Gradient Cover or Image */}
-            <div className="absolute inset-0 bg-zinc-800 flex items-center justify-center overflow-hidden">
-                {imgSrc || defaultCover ? (
-                    <img
-                        src={imgSrc}
-                        onError={(e) => {
-                            if (defaultCover && e.target.src !== defaultCover) {
-                                e.target.src = defaultCover;
-                                e.target.onerror = null; // Prevent infinite loop if default also fails
-                            } else {
-                                // Fallback to icon if both fail
-                                e.target.style.display = 'none';
-                            }
-                        }}
-                        alt={playlist.name}
-                        className={`w-full h-full object-cover transition-transform duration-500 group-hover:scale-110 ${uploading ? 'opacity-50 blur-sm' : ''}`}
-                    />
-                ) : null}
-
-                {/* Fallback Icon (if image hidden or null) */}
-                <IoMusicalNote size={48} className="text-white/10 absolute pointer-events-none" />
-
-                {/* Loading Spinner */}
-                {uploading && (
-                    <div className="absolute inset-0 flex items-center justify-center z-10">
-                        <div className="w-8 h-8 border-2 border-white/20 border-t-white rounded-full animate-spin"></div>
-                    </div>
-                )}
-            </div>
+        <div className="group relative aspect-square bg-zinc-900 border border-white/5 rounded-2xl overflow-hidden hover:scale-[1.02] transition-all shadow-lg">
+            <PlaylistCover playlist={playlist} refreshTrigger={refreshTrigger}
+                className={`h-full w-full transition-transform duration-500 group-hover:scale-110 ${uploading ? 'opacity-50 blur-sm' : ''}`} />
+            {uploading && (
+                <div className="absolute inset-0 flex items-center justify-center z-10">
+                    <div className="w-8 h-8 border-2 border-white/20 border-t-white rounded-full animate-spin" />
+                </div>
+            )}
 
             {/* Edit Cover Button */}
             <label
-                onClick={(e) => e.stopPropagation()}
                 className="absolute top-2 left-2 p-2 bg-black/50 hover:bg-black/80 rounded-full opacity-0 group-hover:opacity-100 transition-all cursor-pointer z-20"
                 title="Change Cover"
             >
@@ -305,7 +214,7 @@ const PlaylistCard = ({ playlist, onClick, onDelete, onUpload, cacheBuster }) =>
                     type="file"
                     accept="image/*"
                     className="hidden"
-                    onChange={handleFileChange}
+                    onChange={(e) => onUpload(playlist.id, e.target.files[0])}
                 />
             </label>
 
@@ -315,10 +224,15 @@ const PlaylistCard = ({ playlist, onClick, onDelete, onUpload, cacheBuster }) =>
                 <p className="text-xs text-zinc-300 shadow-sm">{playlist.songs.length} songs</p>
             </div>
 
+            <button type="button" aria-label={`Open ${playlist.name}`} onClick={() => onClick(playlist)}
+                className="absolute inset-0 z-10 rounded-2xl focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary" />
+
             {/* Delete Button */}
             <button
-                onClick={(e) => onDelete(e, playlist.id)}
-                className="absolute top-2 right-2 p-2 bg-black/50 hover:bg-red-500/80 rounded-full opacity-0 group-hover:opacity-100 transition-all z-20"
+            type="button"
+                onClick={() => onDelete(playlist.id)}
+            aria-label={`Delete ${playlist.name}`}
+            className="absolute top-2 right-2 p-2 bg-black/50 hover:bg-red-500/80 rounded-full opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-all z-20"
                 title="Delete Playlist"
             >
                 <IoTrashOutline size={16} className="text-white" />

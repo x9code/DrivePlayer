@@ -24,6 +24,7 @@ const AlbumGridLazy = lazy(() => import('./components/LibraryViews').then(m => (
 const ArtistGridLazy = lazy(() => import('./components/LibraryViews').then(m => ({ default: m.ArtistGrid })));
 
 import { cleanTitle } from './utils/format';
+import { groupDuplicateFiles } from './utils/duplicateFiles';
 import { AuthProvider, useAuth } from './context/AuthContext'; // [NEW]
 import { useTheme } from './hooks/useTheme';
 import { useLibrary } from './hooks/useLibrary';
@@ -98,14 +99,7 @@ function AppContent() {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  const handleCreatePlaylist = async (name) => {
-    try {
-      await axios.post(`${API_BASE}/api/playlists`, { id: Date.now().toString(), name });
-      refreshPlaylists();
-    } catch (e) { console.error(e); }
-  };
-
-  const handleDeletePlaylist = (e, id) => {
+  const handleDeletePlaylist = (id) => {
     setConfirmModal({
       isOpen: true,
       title: 'Delete Playlist?',
@@ -199,6 +193,7 @@ function AppContent() {
 
   const [searchQuery, setSearchQuery] = useState('')
   const [isSearching, setIsSearching] = useState(false)
+  const [showSearchCopies, setShowSearchCopies] = useState(false)
 
   const [isShuffle, setIsShuffle] = useState(false);
   const [repeatMode, setRepeatMode] = useState('off'); // 'off' | 'once' | 'count' | 'infinite'
@@ -290,6 +285,11 @@ function AppContent() {
     // 3. Return combined (Folders always first)
     return [...folders, ...songs];
   }, [files, sortOption, sortDirection]);
+
+  const groupedSearchFiles = useMemo(() => isSearching ? groupDuplicateFiles(sortedFiles, currentSong?.id) : sortedFiles,
+    [isSearching, sortedFiles, currentSong?.id]);
+  const searchCopyCount = sortedFiles.length - groupedSearchFiles.length;
+  const displayedSearchFiles = showSearchCopies ? sortedFiles : groupedSearchFiles;
 
   // --- Title Cleaning Logic ---
 
@@ -451,7 +451,7 @@ function AppContent() {
   };
 
   const handleShufflePlay = async () => {
-    const songList = isRecentView ? recentTracks : sortedFiles.filter(f => f.mimeType !== 'application/vnd.google-apps.folder');
+    const songList = isRecentView ? recentTracks : groupedSearchFiles.filter(f => f.mimeType !== 'application/vnd.google-apps.folder');
     if (songList.length > 0) {
       setQueue(songList);
       const randomIndex = Math.floor(Math.random() * songList.length);
@@ -714,14 +714,11 @@ function AppContent() {
       {!isMobile && (
         <div className="fixed top-0 left-0 bottom-0 z-50 transition-all duration-300">
           <Sidebar
-            playlists={playlists}
             currentFolderId={currentFolderId}
             homeActive={isDesktopHome}
             recentActive={isRecentView}
             onNavigate={handleSidebarNavigate}
             onSearch={() => desktopSearchRef.current?.focus()}
-            onCreatePlaylist={handleCreatePlaylist}
-            onDeletePlaylist={handleDeletePlaylist}
             user={user} // [NEW]
           />
         </div>
@@ -961,12 +958,16 @@ function AppContent() {
           </Suspense>
         ) : isDesktopHome ? (
           <DesktopHome
+            rootFolderId={rootFolderId.current}
             folders={homeFolders}
             playlists={playlists}
+            onManagePlaylists={() => setShowLibrary(true)}
             loading={loading}
             recentTracks={recentTracks}
+            listeningRecords={listeningHistory?.records}
+            playCounts={playCounts}
             currentSong={currentSong}
-            onPlayRecent={playRecent}
+            onPlayTrack={handlePlay}
             onNavigate={handleSidebarNavigate}
             onFolderClick={handleFolderClick}
             onFolderPlay={handleFolderPlay}
@@ -980,18 +981,24 @@ function AppContent() {
           </DesktopHome>
         ) : (
           <SongList
-            files={isRecentView ? recentTracks : currentFolderId === 'charts' ? files : sortedFiles}
+            files={isSearching ? displayedSearchFiles : isRecentView ? recentTracks : currentFolderId === 'charts' ? files : sortedFiles}
             playCounts={playCounts}
             loading={isRecentView ? !listeningHistory && Boolean(user?.username) : loading}
             currentSong={currentSong}
-            onPlay={isRecentView ? playRecent : handlePlay}
+            onPlay={isSearching ? song => handlePlay(song, groupDuplicateFiles(sortedFiles, song.id)) : isRecentView ? playRecent : handlePlay}
             onFolderClick={handleFolderClick}
             onFolderPlay={handleFolderPlay}
             cleanTitle={cleanTitleCallback}
             likedSongs={likedSongs}
             toggleLike={toggleLike}
             onAddPlaylist={(song) => setSongToAdd(song)}
-            activePlaylist={playlists.find(p => p.id === currentFolderId)}
+            activePlaylist={isSearching ? undefined : playlists.find(p => p.id === currentFolderId)}
+            trackHeadingAction={searchCopyCount > 0 && (
+              <button type="button" className="desktop-text-button rounded-lg px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/10"
+                onClick={() => setShowSearchCopies(previous => !previous)}>
+                {showSearchCopies ? 'Group copies' : `Show ${searchCopyCount} extra ${searchCopyCount === 1 ? 'copy' : 'copies'}`}
+              </button>
+            )}
             onRenamePlaylist={handleRenamePlaylist}
             viewMode={viewMode}
             mobileHome={isMobileHome}
@@ -1062,6 +1069,10 @@ function AppContent() {
               toggleLike={toggleLike}
               playlists={playlists}
               onPlaylistUpdate={refreshPlaylists}
+              onDeletePlaylist={handleDeletePlaylist}
+              onCoverUpload={handleCoverUpload}
+              uploadingFolderId={uploadingFolderId}
+              refreshTrigger={refreshTrigger}
             />
           )
         }

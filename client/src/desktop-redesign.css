@@ -78,23 +78,9 @@
   .desktop-nav-item[aria-current="page"] svg { color: var(--desktop-accent); }
 
   [data-sidebar-compact="true"] .desktop-sidebar-label { display: none; }
-  [data-sidebar-compact="true"] :is(.desktop-sidebar-heading, .desktop-nav-item, .desktop-playlists-heading) {
+  [data-sidebar-compact="true"] :is(.desktop-sidebar-heading, .desktop-nav-item) {
     justify-content: center;
     padding-inline: 0;
-  }
-  [data-sidebar-compact="true"] .desktop-sidebar-playlists { padding-inline: 8px; }
-  [data-sidebar-compact="true"] .desktop-playlist-item { padding-inline: 2px; }
-  [data-sidebar-compact="true"] .desktop-playlist-delete { padding-inline: 3px; }
-  [data-sidebar-compact="true"] .desktop-playlist-form {
-    position: absolute;
-    z-index: 1;
-    top: 0;
-    left: calc(100% + 8px);
-    width: 215px;
-    padding: 8px;
-    border: 1px solid var(--desktop-border);
-    border-radius: 10px;
-    background: var(--desktop-panel);
   }
 
   .desktop-home { display: grid; gap: 32px; padding: 34px var(--desktop-gutter) 24px; min-width: 0; }
@@ -137,6 +123,8 @@
   .desktop-recent-grid { grid-auto-columns: clamp(210px, 24vw, 328px); grid-template-rows: repeat(3, 61px); gap: 7px 16px; padding-bottom: 6px; }
   .desktop-recent-grid:not(:has(> :nth-child(3))) { grid-template-rows: repeat(2, 61px); }
   .desktop-recent-grid:not(:has(> :nth-child(2))) { grid-template-rows: 61px; }
+  .desktop-song-grid { grid-auto-columns: clamp(226px, 25vw, 360px); }
+  .desktop-song-grid:has(> :nth-child(4)) { grid-template-rows: repeat(4, 61px); }
   .desktop-recent-track {
     min-width: 0;
     display: flex;
@@ -167,7 +155,7 @@
   .desktop-folder-card { position: relative; min-width: 0; }
   .desktop-cover-card { width: 100%; min-width: 0; display: block; padding: 0 0 3px; text-align: left; border-radius: 14px; }
   .desktop-cover-art { width: 100%; aspect-ratio: 1; margin-bottom: 9px; overflow: hidden; border: 1px solid var(--desktop-border); border-radius: 14px; }
-  .desktop-folder-art { position: relative; display: grid; place-items: center; background: linear-gradient(145deg,#2f3447,#202431); color: var(--desktop-muted); }
+  .desktop-folder-art, .desktop-album-art { position: relative; display: grid; place-items: center; background: linear-gradient(145deg,#2f3447,#202431); color: var(--desktop-muted); }
   .desktop-art-tiles { position: absolute; inset: 0; display: grid; }
   .desktop-art-tiles[data-collage="true"] { grid-template-columns: repeat(2, minmax(0,1fr)); grid-template-rows: repeat(2, minmax(0,1fr)); }
   .desktop-art-tiles img { display: block; width: 100%; height: 100%; min-height: 0; object-fit: cover; }

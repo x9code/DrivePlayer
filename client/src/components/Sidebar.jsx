@@ -1,7 +1,6 @@
-import { IoHomeOutline, IoHeartOutline, IoMusicalNote, IoAdd, IoTrashOutline, IoDiscOutline, IoPeopleOutline, IoSyncOutline, IoStatsChart, IoPersonCircleOutline, IoSearchOutline, IoTimeOutline } from 'react-icons/io5';
-import PlaylistCover from './PlaylistCover';
+import { IoHomeOutline, IoHeartOutline, IoMusicalNote, IoDiscOutline, IoPeopleOutline, IoSyncOutline, IoStatsChart, IoPersonCircleOutline, IoSearchOutline, IoTimeOutline } from 'react-icons/io5';
 import axios from 'axios';
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -22,7 +21,7 @@ const ScanProgress = () => {
                 } else {
                     interval = setTimeout(checkStatus, 10000);
                 }
-            } catch (e) {
+            } catch {
                 interval = setTimeout(checkStatus, 15000);
             }
         };
@@ -93,41 +92,13 @@ const ScanProgress = () => {
 };
 
 const Sidebar = ({
-    playlists,
     currentFolderId,
     homeActive,
     recentActive,
     onNavigate,
     onSearch,
-    onCreatePlaylist,
-    onDeletePlaylist,
     user
 }) => {
-    const [isCreating, setIsCreating] = useState(false);
-    const [newPlaylistName, setNewPlaylistName] = useState('');
-    const playlistScrollRef = useRef(null);
-    const savedScrollPosition = useRef(0);
-
-    const handleCreateSubmit = (e) => {
-        e.preventDefault();
-        if (newPlaylistName.trim()) {
-            onCreatePlaylist(newPlaylistName);
-            setNewPlaylistName('');
-            setIsCreating(false);
-        }
-    };
-
-    // Restore scroll position when playlists change  
-    useEffect(() => {
-        if (playlistScrollRef.current && savedScrollPosition.current > 0) {
-            setTimeout(() => {
-                if (playlistScrollRef.current) {
-                    playlistScrollRef.current.scrollTop = savedScrollPosition.current;
-                }
-            }, 50);
-        }
-    }, [playlists]);
-
     return (
         <aside className="desktop-sidebar border-r border-white/5 flex flex-col h-full">
             {/* Logo area */}
@@ -190,56 +161,6 @@ const Sidebar = ({
                 />
             </nav>
 
-            <div className="mx-6 my-4 border-b border-white/5"></div>
-
-            {/* Playlists Header */}
-            <div className="relative">
-                <div className="desktop-playlists-heading px-6 flex items-center justify-between mb-2">
-                    <span className="desktop-sidebar-label text-xs font-bold text-zinc-500 uppercase tracking-wider">Playlists</span>
-                    <button
-                        onClick={() => setIsCreating(true)}
-                        className="text-zinc-400 hover:text-white transition-colors"
-                        title="Create Playlist"
-                    >
-                        <IoAdd size={18} />
-                    </button>
-                </div>
-                {isCreating && (
-                    <form onSubmit={handleCreateSubmit} className="desktop-playlist-form px-3 mb-2 animate-in fade-in slide-in-from-top-2">
-                        <input
-                            autoFocus
-                            type="text"
-                            placeholder="Playlist Name"
-                            className="w-full bg-white/5 border border-white/10 rounded-lg py-2 px-3 text-sm text-white focus:outline-none focus:border-primary/50"
-                            value={newPlaylistName}
-                            onChange={(e) => setNewPlaylistName(e.target.value)}
-                            onBlur={() => !newPlaylistName && setIsCreating(false)}
-                            onKeyDown={(e) => e.key === 'Escape' && setIsCreating(false)}
-                        />
-                    </form>
-                )}
-            </div>
-
-            {/* Playlists List */}
-            <div
-                ref={playlistScrollRef}
-                className="desktop-sidebar-playlists flex-1 overflow-y-auto custom-scrollbar pb-6 space-y-1 px-3"
-                onScroll={(e) => {
-                    // Save scroll position as user scrolls
-                    savedScrollPosition.current = e.target.scrollTop;
-                }}
-            >
-                {playlists.map(playlist => (
-                    <PlaylistItem
-                        key={playlist.id}
-                        playlist={playlist}
-                        active={currentFolderId === playlist.id}
-                        onClick={() => onNavigate(playlist.id)}
-                        onDelete={(e) => onDeletePlaylist(e, playlist.id)}
-                    />
-                ))}
-            </div>
-
             {/* Profile Nav (Bottom) */}
             <div className="mt-auto px-3 mb-2 border-t border-white/5 pt-2">
                 <NavItem
@@ -262,8 +183,10 @@ const Sidebar = ({
     );
 };
 
+const SidebarButton = motion.button;
+
 const NavItem = ({ icon, label, active, onClick }) => (
-    <motion.button
+    <SidebarButton
         layout="position"
         onClick={onClick}
         type="button"
@@ -274,36 +197,7 @@ const NavItem = ({ icon, label, active, onClick }) => (
     >
         {icon}
         <span className="desktop-sidebar-label">{label}</span>
-    </motion.button>
-);
-
-
-
-const PlaylistItem = ({ playlist, active, onClick, onDelete }) => (
-    <motion.div
-        layout="position"
-        className={`desktop-playlist-item group flex items-center justify-between px-3 py-2 w-full rounded-lg text-sm transition-colors duration-200
-            ${active
-                ? 'bg-white/10 text-white'
-                : 'text-zinc-300 hover:text-white hover:bg-white/5'
-            }
-        `}
-    >
-        <button type="button" onClick={onClick} aria-label={playlist.name} title={playlist.name} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-            <div className="rounded overflow-hidden shrink-0 w-8 h-8">
-                <PlaylistCover playlist={playlist} className="w-full h-full object-cover" />
-            </div>
-            <span className="desktop-sidebar-label truncate">{playlist.name}</span>
-        </button>
-
-        <button
-            onClick={(e) => { e.stopPropagation(); onDelete(e); }}
-            className="desktop-playlist-delete shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-1.5 text-zinc-500 hover:text-red-400 transition-colors"
-            title="Delete"
-        >
-            <IoTrashOutline size={14} />
-        </button>
-    </motion.div>
+    </SidebarButton>
 );
 
 export default Sidebar;

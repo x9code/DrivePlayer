@@ -280,7 +280,7 @@ class DriveService {
 
                     const res = await this.driveClient.files.list({
                         q: `'${currentFolderId}' in parents and (mimeType = 'application/vnd.google-apps.folder' or mimeType contains 'audio/' or fileExtension = 'mp3' or fileExtension = 'm4a' or fileExtension = 'opus' or fileExtension = 'flac') and trashed = false`,
-                        fields: 'nextPageToken, files(id, name, mimeType, size, thumbnailLink)',
+                        fields: 'nextPageToken, files(id, name, mimeType, size, thumbnailLink, md5Checksum)',
                         orderBy: 'folder, name',
                         pageSize: 1000,
                         pageToken: pageToken

@@ -215,7 +215,10 @@ export function useLibrary(token) {
     useEffect(() => {
         // Initial Fetch
         const params = new URLSearchParams(window.location.search);
-        const folderId = params.get('folder');
+        const folderId = params.get('folder')?.replace(
+            /^(lib:(?:album|artist):)(.*)$/s,
+            (_, prefix, name) => prefix + encodeURIComponent(name),
+        );
         if (folderId) {
             setCurrentFolderId(folderId);
             fetchFiles(folderId);

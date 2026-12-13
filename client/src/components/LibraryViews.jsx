@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { IoDiscOutline, IoPersonOutline, IoMusicalNote, IoPlay, IoEllipsisVertical, IoCloudDownloadOutline, IoAlbumsOutline, IoShuffle } from 'react-icons/io5';
+import { groupAlbums } from '../utils/albums';
 
 const AlbumCard = React.memo(({ album, onAlbumClick, onPlay, onShuffle }) => {
     const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -196,29 +197,7 @@ const AlbumRow = React.memo(({ album, onAlbumClick, onPlay, onShuffle }) => {
 });
 
 export const AlbumGrid = ({ files, onAlbumClick, onPlay, onShuffle, viewMode = 'grid' }) => {
-    const albums = useMemo(() => {
-        const map = {};
-        files.forEach(f => {
-            if (f.mimeType === 'application/vnd.google-apps.folder') return;
-            // Prefer embedded metadata, fallback to folder/filename
-            const albumName = f.album || "Unknown Album";
-            if (!map[albumName]) {
-                map[albumName] = {
-                    name: albumName,
-                    count: 0,
-                    firstSongId: null,
-                    songs: []
-                };
-            }
-            map[albumName].count++;
-            map[albumName].songs.push(f);
-            // Use the first song's ID for album art
-            if (!map[albumName].firstSongId && f.id) {
-                map[albumName].firstSongId = f.id;
-            }
-        });
-        return Object.values(map).sort((a, b) => a.name.localeCompare(b.name));
-    }, [files]);
+    const albums = useMemo(() => groupAlbums(files).sort((a, b) => a.name.localeCompare(b.name)), [files]);
 
     return (
         <div className={viewMode === 'grid'
