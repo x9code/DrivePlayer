@@ -442,10 +442,8 @@
   .mobile-lyrics-seek { min-height: 30px; }
   .mobile-lyrics-seek:focus-within { outline: 2px solid #ffffffbd; outline-offset: 3px; }
 
-  .redesign-player[data-expanded="true"][data-lyrics="false"] .redesign-now-art {
-    width: min(max(112px, 42dvh), 360px, calc(100vw - 64px));
-    height: auto;
-    aspect-ratio: 1;
+  .redesign-player .redesign-now-art {
+    width: min(100%, 24rem, max(7rem, calc(100dvh - 19rem)));
   }
   .redesign-player[data-expanded="true"][data-lyrics="false"] .redesign-now-playing {
     gap: clamp(10px, 2.8dvh, 20px);

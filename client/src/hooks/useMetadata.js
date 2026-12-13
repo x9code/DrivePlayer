@@ -8,18 +8,22 @@ const EMPTY_METADATA = { title: null, artist: null, album: null };
 export function useMetadata(song) {
     const [result, setResult] = useState(null);
     const songId = song?.id;
-    const meta = result?.songId === songId && result?.data ? result.data : EMPTY_METADATA;
+    const metadataReady = Boolean(result && result.songId === songId);
+    const meta = metadataReady ? result.data ?? EMPTY_METADATA : EMPTY_METADATA;
 
     useEffect(() => {
         if (!songId) return;
         const request = new AbortController();
 
-        axios.get(`${API_BASE}/api/metadata/${songId}`, { signal: request.signal })
+        axios.get(`${API_BASE}/api/metadata/${songId}`, { params: { tempo: 1 }, signal: request.signal })
             .then(({ data }) => {
                 if (!request.signal.aborted) setResult({ songId, data });
             })
             .catch(err => {
-                if (!request.signal.aborted) console.error('Metadata fetch error:', err);
+                if (!request.signal.aborted) {
+                    setResult({ songId, data: null });
+                    console.error('Metadata fetch error:', err);
+                }
             });
         return () => request.abort();
     }, [songId]);
@@ -37,5 +41,5 @@ export function useMetadata(song) {
         return { title, artist, album };
     }, [song, meta]);
 
-    return { meta, displayMeta };
+    return { meta, displayMeta, metadataReady };
 }

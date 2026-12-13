@@ -15,8 +15,6 @@ const {
     normalizeMimeType
 } = require('../utils/sanitizer');
 
-const ArtService = require('./artService');
-
 class MetadataService {
     constructor(driveService, cacheService, cacheDir, libraryService) {
         this.driveService = driveService;
@@ -245,16 +243,17 @@ class MetadataService {
      * @param {string} fileId - Google Drive file ID
      * @returns {Promise<Object>} Normalized metadata
      */
-    async getOrParseMetadata(fileId, force = false) {
+    async getOrParseMetadata(fileId, force = false, includeTempo = false) {
         // 1. Check Persistent Cache (Fastest, survives restart)
-        if (!force && this.persistentCache[fileId]) {
-            return this.persistentCache[fileId];
+        const persistent = this.persistentCache[fileId];
+        if (!force && persistent && (!includeTempo || Object.hasOwn(persistent, 'bpm'))) {
+            return persistent;
         }
 
         // 2. Check Memory Cache (Legacy)
         if (!force && this.cacheService.has(fileId)) {
             const cached = this.cacheService.get(fileId);
-            return cached;
+            if (!includeTempo || Object.hasOwn(cached, 'bpm')) return cached;
         }
 
         if (force) {
@@ -381,10 +380,6 @@ class MetadataService {
             errors: 0
         };
 
-        // Pre-enrich the songs array with cached/fallback data so ArtService has tags
-        // (Fast in-memory operation)
-        const enrichedSongs = this.enrichList(songs);
-
         let updatedCount = 0;
 
         // Process with concurrency (User requested high speed)
@@ -423,15 +418,11 @@ class MetadataService {
             await new Promise(r => setTimeout(r, 50));
         }
 
-        // Phase 2: Enrich with Online Art (Async, don't block main flow too long)
-        console.log('[Metadata] Checks for missing online art...');
-        await ArtService.enrichMissingArt(enrichedSongs);
-
         this.scanStatus.active = false;
 
         console.log(`[Metadata] Enrichment complete. Updated ${updatedCount} files.`);
 
-        // Re-evaluate folder covers now that we have fresh metadata AND online art
+        // Re-evaluate folder covers now that we have fresh metadata.
         this.updateFolderCovers(files);
 
         // IMPORTANT: Clear recursive cache to force re-fetch with enriched metadata
@@ -517,6 +508,7 @@ class MetadataService {
         const track = common.track && common.track.no ? common.track.no : null;
 
         const duration = sanitizeDuration(format.duration || 0);
+        const bpm = Number(common.bpm);
 
         // Check if artwork exists
         const hasArtwork = common.picture && common.picture.length > 0;
@@ -529,8 +521,9 @@ class MetadataService {
             genre,
             track,
             duration,
+            bpm: bpm >= 35 && bpm <= 300 ? bpm : null,
             artwork: hasArtwork,
-            picture: hasArtwork ? null : null, // We'll populate this via ArtService or Drive Thumbnail
+            picture: null,
             fileSize: fileSize,
             mimeType: normalizeMimeType(mimeType),
             filename: filename,
@@ -580,6 +573,7 @@ class MetadataService {
             artist: parseArtistFromFilename(filename) || "Unknown Artist",
             album: "Unknown Album",
             duration: 0,
+            bpm: null,
             artwork: false,
             fileSize: fileSize,
             mimeType: normalizeMimeType(mimeType),

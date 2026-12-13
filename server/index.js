@@ -8,6 +8,7 @@ const archiver = require('archiver');
 const axios = require('axios');
 
 const CacheService = require('./services/cacheService');
+const ArtService = require('./services/artService');
 const DriveService = require('./services/driveService');
 const MetadataService = require('./services/metadataService');
 const LocalLibraryService = require('./services/libraryService'); 
@@ -892,7 +893,7 @@ app.get('/api/metadata/:fileId', async (req, res) => {
     if (!metadataService) return res.status(500).json({ error: 'Metadata service not initialized' });
 
     try {
-        const metadata = await metadataService.getOrParseMetadata(fileId);
+        const metadata = await metadataService.getOrParseMetadata(fileId, false, req.query.tempo === '1');
         res.json(metadata);
     } catch (error) {
         console.error(`[API] Metadata fetch error for ${fileId}:`, error.message);
@@ -905,6 +906,7 @@ app.get('/api/metadata/:fileId', async (req, res) => {
 // API: Get Thumbnail (Album Artwork)
 app.get('/api/thumbnail/:fileId', async (req, res) => {
     const fileId = req.params.fileId;
+    if (!/^[A-Za-z0-9_-]+$/.test(fileId)) return res.status(400).send('Invalid file ID');
     const cachePath = path.join(CACHE_DIR, `${fileId}`);
 
     // 1. Check Disk Cache first (Embedded Original Artwork) - Highest Priority
@@ -912,10 +914,10 @@ app.get('/api/thumbnail/:fileId', async (req, res) => {
         return res.sendFile(cachePath);
     }
 
-    // 2. Check Local DB for fallback online artwork (iTunes / Drive Link)
+    // Prefer artwork already indexed for the track.
+    let file;
     try {
-        const file = await LocalLibraryService.getFile(fileId);
-        // Only redirect to HTTP if it's an online fallback and we didn't have local cache
+        file = await LocalLibraryService.getFile(fileId);
         if (file && file.picture && file.picture.startsWith('http')) {
             return res.redirect(file.picture);
         }
@@ -923,13 +925,13 @@ app.get('/api/thumbnail/:fileId', async (req, res) => {
         console.warn(`[API] DB lookup failed for thumbnail ${fileId}`, e.message);
     }
 
-    // 2. Parse metadata if not cached (will extract and save artwork)
-    if (!metadataService) {
+    if (!metadataService && !file) {
         return res.status(500).send('Metadata service not available');
     }
 
+    let metadata;
     try {
-        let metadata = await metadataService.getOrParseMetadata(fileId);
+        metadata = await metadataService?.getOrParseMetadata(fileId);
 
         // Re-check disk cache
         if (fs.existsSync(cachePath)) {
@@ -937,20 +939,24 @@ app.get('/api/thumbnail/:fileId', async (req, res) => {
         }
 
         // If missing but metadata claims it exists, force regenerate
-        if (metadata.artwork) {
+        if (metadata?.artwork) {
             console.log(`[API] Artwork missing for ${fileId}, forcing regeneration...`);
-            await metadataService.getOrParseMetadata(fileId, true); // force=true
+            metadata = await metadataService.getOrParseMetadata(fileId, true);
 
             if (fs.existsSync(cachePath)) {
                 return res.sendFile(cachePath);
             }
         }
-
-        return res.status(404).send('No artwork found');
     } catch (error) {
         console.error('[API] Thumbnail extraction error:', error.message);
-        res.status(500).send('Error extracting artwork');
     }
+
+    const artwork = await ArtService.fetchAlbumArt(metadata, file);
+    if (artwork) {
+        res.set('Cache-Control', 'private, max-age=86400');
+        return res.type(artwork.contentType).send(artwork.data);
+    }
+    return res.set('Cache-Control', 'no-store').status(404).send('No artwork found');
 });
 
 // API: Get Direct Stream URL (Bypasses server proxy — browser streams straight from Google CDN)

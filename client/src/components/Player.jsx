@@ -3,6 +3,7 @@ import { IoPlay, IoPause, IoPlaySkipBack, IoPlaySkipForward, IoShuffle, IoRepeat
 import Lyrics from './Lyrics';
 import { useMetadata } from '../hooks/useMetadata';
 import { useListeningTime } from '../hooks/useListeningTime';
+import { useArtworkPulse } from '../hooks/useArtworkPulse';
 
 // Use environment variable for API URL in production (Vercel), fall back to relative path (proxy) in dev
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -48,7 +49,16 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
         if (audio) audio.volume = volume;
     }, [audio, volume]);
 
-    const { meta, displayMeta } = useMetadata(currentSong);
+    const { meta, displayMeta, metadataReady } = useMetadata(currentSong);
+    const artworkRef = useArtworkPulse({
+        audio: audio?.dataset.songId === songId ? audio : null,
+        songId,
+        streamUrl,
+        proxyUrl: songId ? `${API_BASE}/api/stream/${encodeURIComponent(songId)}` : null,
+        bpm: meta.bpm ?? currentSong?.bpm ?? (metadataReady ? null : undefined),
+        enabled: isExpanded && !showInfo && !artError && (!isMobile || !showLyrics),
+        playing: isPlaying,
+    });
     const lyricsTrack = {
         title: meta.title || displayMeta.title,
         artist: meta.artist || currentSong?.artist,
@@ -455,12 +465,12 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
                         <div className="redesign-now-playing flex flex-col items-center justify-center gap-6 min-w-0 will-change-transform">
 
                             {/* Artwork + Info Card Container */}
-                            <div className="relative flex items-center justify-center" style={!isMobile ? { perspective: '1500px' } : undefined}>
+                            <div className="redesign-now-art-frame relative flex items-center justify-center" style={!isMobile ? { perspective: '1500px' } : undefined}>
                                 {/* 3D Flip Container — 3D transforms disabled on mobile for GPU savings */}
-                                <div className={`redesign-now-art relative group transition-all ${isMobile ? 'duration-200' : 'duration-700 ease-[cubic-bezier(0.2,0.8,0.2,1)]'} ${!isMobile ? '[transform-style:preserve-3d]' : ''} ${showLyrics && !isMobile ? 'w-60 h-60 md:w-72 md:h-72' : 'w-72 h-72 md:w-96 md:h-96'} ${!isMobile && showInfo ? '[transform:rotateY(180deg)]' : ''}`}>
+                                <div className={`redesign-now-art relative group transition-all ${isMobile ? 'duration-200' : 'duration-700 ease-[cubic-bezier(0.2,0.8,0.2,1)]'} ${!isMobile ? '[transform-style:preserve-3d]' : ''} ${!isMobile && showInfo ? '[transform:rotateY(180deg)]' : ''}`}>
 
                                     {/* FRONT FACE: Album Art */}
-                                    <div inert={showInfo} className={`absolute inset-0 w-full h-full rounded-3xl shadow-[0_30px_60px_rgba(0,0,0,0.6)] overflow-hidden bg-black/20 ring-1 ring-white/10 isolation-isolate ${isMobile ? 'transition-opacity duration-300' : '[backface-visibility:hidden]'} ${showInfo && isMobile ? 'opacity-0' : ''}`}>
+                                    <div inert={showInfo} className={`absolute inset-0 w-full h-full isolation-isolate ${isMobile ? 'transition-opacity duration-300' : '[backface-visibility:hidden]'} ${showInfo && isMobile ? 'opacity-0' : ''}`}>
                                         {/* Like Button Overlay (Top Right) */}
                                         <button
                                             onClick={(e) => { e.stopPropagation(); toggleLike(currentSong); }}
@@ -486,13 +496,14 @@ const Player = ({ currentSong, isPlaying, setIsPlaying, onNext, onPrev, isShuffl
 
                                         {!artError ? (
                                             <img
+                                                ref={artworkRef}
                                                 src={`${API_BASE}/api/thumbnail/${currentSong.id}`}
                                                 alt="Art"
-                                                className="w-full h-full object-cover transition-transform duration-700"
+                                                className="redesign-now-artwork w-full h-full object-cover transition-transform duration-700"
                                                 onError={() => setArtError(true)}
                                             />
                                         ) : (
-                                            <div className="w-full h-full flex items-center justify-center text-zinc-600 bg-zinc-900">
+                                            <div className="redesign-now-artwork w-full h-full flex items-center justify-center text-zinc-600 bg-zinc-900">
                                                 <IoMusicalNotes size={64} />
                                             </div>
                                         )}

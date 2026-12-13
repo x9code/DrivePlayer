@@ -31,6 +31,27 @@
 .redesign-mini-seek:disabled { cursor: default; }
 .redesign-mini-progress:focus-within { outline: 2px solid var(--mini-seek-accent); outline-offset: -1px; }
 
+.redesign-now-art-frame { width: 100%; }
+
+.redesign-player[data-lyrics="false"] .redesign-now-art-frame {
+  width: calc(100% + clamp(1.5rem, 3vw, 2rem));
+}
+
+.redesign-now-art {
+  width: min(100%, max(8rem, calc(100dvh - 20rem)));
+  aspect-ratio: 1;
+}
+
+.redesign-now-artwork {
+  --now-art-mask:
+    linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent),
+    linear-gradient(180deg, transparent, #000 8%, #000 86%, transparent);
+  -webkit-mask-image: var(--now-art-mask);
+  -webkit-mask-composite: source-in;
+  mask-image: var(--now-art-mask);
+  mask-composite: intersect;
+}
+
 /* 3D Flip Utilities */
 .perspective-1000 {
   perspective: 1000px;
