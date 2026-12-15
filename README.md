@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="client/public/icon.svg" width="104" height="104" alt="DrivePlayer logo">
+  <img src="docs/driveplayer-logo.svg" width="104" height="104" alt="DrivePlayer logo">
   <h1>DrivePlayer</h1>
   <p>A browser-based music player for a Google Drive library.</p>
   <p>
@@ -11,7 +11,13 @@
 
 ## Preview
 
-![DrivePlayer desktop Home with artwork shelves, recently played tracks, and the floating player](docs/previews/desktop.png)
+### Desktop Home
+
+![DrivePlayer desktop Home showing Recently Played, Song mixes, and the floating mini-player](docs/previews/desktop.png)
+
+### Now Playing and synchronized lyrics
+
+![DrivePlayer Now Playing showing album artwork, synchronized lyrics, the lyrics source picker, and the DSD badge](docs/previews/desktop-lyrics.png)
 
 <details>
 <summary>Mobile library, Now Playing, and synchronized lyrics</summary>
@@ -25,7 +31,7 @@
 <img src="docs/previews/listening-stats.png" alt="DrivePlayer Profile showing listening minutes, top songs, and top artists">
 </details>
 
-The screenshots use sample tracks. The live player opens the library connected to its server and uses a DrivePlayer account for sign-in. Follow the local setup below to connect a different Drive library.
+The desktop screenshots show the local development build. The live player opens the library connected to its server and uses a DrivePlayer account for sign-in. Follow the local setup below to connect a different Drive library.
 
 ## Features
 
