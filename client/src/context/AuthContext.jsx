@@ -8,7 +8,7 @@ const AuthContext = createContext(null);
 // but managing it inside is safer for reactivity.
 // For now, we'll set it in useEffect.
 
-export const AuthProvider = ({ children }) => {
+export const AuthProvider = ({ children, fallback = null }) => {
     const [user, setUser] = useState(null);
     const [token, setToken] = useState(localStorage.getItem('driveplayer_token'));
     const [loading, setLoading] = useState(true);
@@ -149,7 +149,7 @@ export const AuthProvider = ({ children }) => {
 
     return (
         <AuthContext.Provider value={value}>
-            {!loading && children}
+            {loading ? fallback : children}
         </AuthContext.Provider>
     );
 };

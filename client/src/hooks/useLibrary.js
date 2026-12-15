@@ -2,6 +2,20 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import axios from 'axios';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
+const CACHE_TTL = 2 * 60 * 1000;
+
+function folderFromLocation(folderId = new URLSearchParams(window.location.search).get('folder')?.replace(
+    /^(lib:(?:album|artist):)(.*)$/s,
+    (_, prefix, name) => prefix + encodeURIComponent(name),
+) ?? null) {
+    if (folderId === 'charts') {
+        const url = new URL(window.location.href);
+        url.searchParams.set('folder', 'drive');
+        window.history.replaceState({ ...window.history.state, folderId: 'drive' }, '', url);
+        return 'drive';
+    }
+    return folderId;
+}
 
 export function useLibrary(token) {
     const [files, setFiles] = useState([]);
@@ -10,62 +24,129 @@ export function useLibrary(token) {
     const [currentFolderName, setCurrentFolderName] = useState('Library');
     const [likedSongs, setLikedSongs] = useState([]);
     const [playlists, setPlaylists] = useState([]);
+    const [playlistsReady, setPlaylistsReady] = useState(false);
     const [playCounts, setPlayCounts] = useState({});
+    const [recent, setRecent] = useState({ tracks: [], loading: true, unavailable: false });
 
     const rootFolderId = useRef(null);
     const fileCache = useRef({});
     const scrollPositions = useRef({});
+    const accountRequests = useRef(new Map());
+    const pendingFavorites = useRef(new Set());
+    const openedInitialFolder = useRef(false);
+    const folderRequest = useRef(null);
 
-    const CACHE_TTL = 2 * 60 * 1000; // 2 minutes [Fix 5]
-
-
-
-    const refreshFavorites = useCallback(async () => {
+    const refreshAccountData = useCallback(async (resource, apply, onFailure) => {
         if (!token) return;
+        const requests = accountRequests.current;
+        requests.get(resource)?.abort();
+        const request = new AbortController();
+        requests.set(resource, request);
         try {
-            const res = await axios.get(`${API_BASE}/api/favorites`);
-            setLikedSongs(res.data);
-        } catch (e) { console.error(e); }
+            const { data } = await axios.get(`${API_BASE}/api/${resource}`, {
+                signal: request.signal,
+                timeout: resource === 'recents' ? 10000 : undefined,
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            if (!request.signal.aborted) apply(data);
+        } catch (error) {
+            if (!request.signal.aborted) {
+                onFailure?.();
+                console.error(`Could not refresh ${resource}:`, error);
+            }
+        } finally {
+            if (requests.get(resource) === request) requests.delete(resource);
+        }
     }, [token]);
 
-    const refreshPlaylists = useCallback(async () => {
-        if (!token) return;
-        try {
-            const res = await axios.get(`${API_BASE}/api/playlists`);
-            setPlaylists(res.data);
-        } catch (e) { console.error(e); }
-    }, [token]);
+    const refreshFavorites = useCallback(() => {
+        if (!pendingFavorites.current.size) return refreshAccountData('favorites', setLikedSongs);
+    }, [refreshAccountData]);
 
-    const refreshPlayCounts = useCallback(async () => {
-        if (!token) return;
+    const refreshPlaylists = useCallback(() => refreshAccountData('playlists', data => {
+        setPlaylists(data);
+        setPlaylistsReady(true);
+    }, () => setPlaylistsReady(true)), [refreshAccountData]);
+
+    const refreshRecents = useCallback(() => refreshAccountData('recents',
+        tracks => setRecent({ tracks, loading: false, unavailable: false }),
+        () => setRecent(previous => ({ ...previous, loading: false, unavailable: true })),
+    ), [refreshAccountData]);
+
+    const refreshPlayCounts = useCallback(() => refreshAccountData('playcounts', setPlayCounts), [refreshAccountData]);
+
+    const toggleLike = async song => {
+        if (!token || !song || pendingFavorites.current.has(song.id)) return;
+        const wasLiked = likedSongs.some(track => track.id === song.id);
+        pendingFavorites.current.add(song.id);
+        accountRequests.current.get('favorites')?.abort();
+        setLikedSongs(previous => wasLiked ? previous.filter(track => track.id !== song.id) : [...previous, song]);
         try {
-            const res = await axios.get(`${API_BASE}/api/playcounts`);
-            setPlayCounts(res.data);
-        } catch (e) { console.error(e); }
-    }, [token]);
+            await axios[wasLiked ? 'delete' : 'post'](`${API_BASE}/api/favorites/${encodeURIComponent(song.id)}`);
+        } catch (error) {
+            setLikedSongs(previous => wasLiked ? [...previous, song] : previous.filter(track => track.id !== song.id));
+            console.error('Could not update favorites:', error);
+        } finally {
+            pendingFavorites.current.delete(song.id);
+            refreshFavorites();
+        }
+    };
+
+    const renamePlaylist = async (id, name) => {
+        const { data } = await axios.put(`${API_BASE}/api/playlists/${encodeURIComponent(id)}`, { name });
+        setPlaylists(previous => previous.map(playlist => playlist.id === id ? { ...playlist, name: data.name } : playlist));
+        refreshPlaylists();
+    };
 
     const incrementPlayCount = useCallback(async (fileId) => {
         if (!token) return;
-        // Optimistic UI update
-        setPlayCounts(prev => ({ ...prev, [fileId]: (prev[fileId] || 0) + 1 }));
         try {
-            await axios.post(`${API_BASE}/api/playcounts/${fileId}`);
+            await axios.post(`${API_BASE}/api/playcounts/${encodeURIComponent(fileId)}`);
+            refreshPlayCounts();
+            refreshRecents();
         } catch (e) { console.error("Failed to increment play count on server", e); }
-    }, [token]);
+    }, [token, refreshPlayCounts, refreshRecents]);
 
     useEffect(() => {
-        refreshFavorites();
-        refreshPlaylists();
-        refreshPlayCounts();
-    }, [refreshFavorites, refreshPlaylists, refreshPlayCounts]);
+        if (!token) return;
+        const requests = accountRequests.current;
+        const refreshAccount = () => {
+            refreshFavorites();
+            refreshPlaylists();
+            refreshPlayCounts();
+            refreshRecents();
+        };
+        const refreshVisible = () => {
+            if (document.visibilityState === 'visible') refreshAccount();
+        };
+
+        refreshAccount();
+        window.addEventListener('focus', refreshVisible);
+        window.addEventListener('online', refreshVisible);
+        document.addEventListener('visibilitychange', refreshVisible);
+        const timer = setInterval(refreshVisible, 30000);
+        return () => {
+            window.removeEventListener('focus', refreshVisible);
+            window.removeEventListener('online', refreshVisible);
+            document.removeEventListener('visibilitychange', refreshVisible);
+            clearInterval(timer);
+            requests.forEach(request => request.abort());
+            requests.clear();
+        };
+    }, [token, refreshFavorites, refreshPlaylists, refreshPlayCounts, refreshRecents]);
 
     const fetchFiles = useCallback(async (folderId = null) => {
-        const cacheKey = folderId || 'root';
+        folderRequest.current?.abort();
+        const request = new AbortController();
+        folderRequest.current = request;
+        const isDriveView = folderId === 'drive';
+        const isRoot = !folderId || isDriveView;
+        const cacheKey = isRoot ? 'root' : folderId;
 
         const cached = fileCache.current[cacheKey];
         if (cached && (Date.now() - cached.timestamp < CACHE_TTL)) {
             setFiles(cached.files);
-            setCurrentFolderName(cached.folderName);
+            setCurrentFolderName(isDriveView ? 'Drive folders' : cached.folderName);
             setLoading(false);
             return;
         }
@@ -93,40 +174,19 @@ export function useLibrary(token) {
             return;
         }
 
-        // Special Case: Charts [NEW]
-        if (folderId === 'charts') {
-            setLoading(true);
-            try {
-                let root = rootFolderId.current;
-                if (!root) {
-                    const rootRes = await axios.get(`${API_BASE}/api/files`);
-                    root = rootRes.data.folderId;
-                    rootFolderId.current = root;
-                }
-                const res = await axios.get(`${API_BASE}/api/files/recursive?folderId=${root}`);
-                const songs = res.data.files.filter(f => f.mimeType !== 'application/vnd.google-apps.folder');
-                songs.sort((a, b) => (playCounts[b.id] || 0) - (playCounts[a.id] || 0));
-                setFiles(songs.slice(0, 20));
-                setCurrentFolderName('Top 20 Charts');
-            } catch (error) {
-                console.error("Charts fetch error", error);
-            } finally {
-                setLoading(false);
-            }
-            return;
-        }
-
         // Special Case: Library Views [NEW]
         if (folderId && folderId.startsWith('lib:')) {
             setLoading(true);
             try {
                 let root = rootFolderId.current;
                 if (!root) {
-                    const rootRes = await axios.get(`${API_BASE}/api/files`);
+                    const rootRes = await axios.get(`${API_BASE}/api/files`, { signal: request.signal });
+                    if (request.signal.aborted) return;
                     root = rootRes.data.folderId;
                     rootFolderId.current = root;
                 }
-                const res = await axios.get(`${API_BASE}/api/files/recursive?folderId=${root}`);
+                const res = await axios.get(`${API_BASE}/api/files/recursive`, { params: { folderId: root }, signal: request.signal });
+                if (request.signal.aborted) return;
                 const allFiles = res.data.files;
 
                 if (folderId === 'lib:songs') {
@@ -144,7 +204,7 @@ export function useLibrary(token) {
                     setFiles(allFiles.filter(f => {
                         if (!f.artist) return false;
                         if (f.artist === artistName) return true;
-                        const artists = f.artist.split(/[,\/]|\s+feat\.?\s+|\s+ft\.?\s+|\s+&\s+/i).map(a => a.trim());
+                        const artists = f.artist.split(/[,/]|\s+feat\.?\s+|\s+ft\.?\s+|\s+&\s+/i).map(a => a.trim());
                         return artists.includes(artistName);
                     }));
                 } else if (folderId.startsWith('lib:album:')) {
@@ -154,84 +214,76 @@ export function useLibrary(token) {
                     setFiles(allFiles.filter(f => (f.album || "Unknown Album") === album));
                 }
             } catch (error) {
-                console.error("Library fetch error:", error);
+                if (!request.signal.aborted) console.error("Library fetch error:", error);
             } finally {
-                setLoading(false);
+                if (!request.signal.aborted) setLoading(false);
             }
             return;
         }
 
         setLoading(true);
+        if (isDriveView) setCurrentFolderName('Drive folders');
         try {
-            const url = folderId ? `${API_BASE}/api/files?folderId=${folderId}` : `${API_BASE}/api/files`;
-            const res = await axios.get(url);
+            const res = await axios.get(`${API_BASE}/api/files`, {
+                params: isRoot ? undefined : { folderId },
+                signal: request.signal,
+                timeout: isRoot ? 10000 : undefined,
+            });
+            if (request.signal.aborted) return;
             const fetchedFiles = res.data.files || [];
+            const folderName = res.data.folderName || 'Library';
             setFiles(fetchedFiles);
-            setCurrentFolderName(res.data.folderName || 'Library');
+            setCurrentFolderName(isDriveView ? 'Drive folders' : folderName);
 
-            if (!folderId && res.data.folderId) {
+            if (isRoot && res.data.folderId) {
                 rootFolderId.current = res.data.folderId;
-                setCurrentFolderId(res.data.folderId);
+                if (!isDriveView) setCurrentFolderId(res.data.folderId);
             }
             fileCache.current[cacheKey] = { 
                 files: fetchedFiles, 
-                folderName: res.data.folderName || 'Library',
+                folderName,
                 timestamp: Date.now() 
             };
         } catch (error) {
-            console.error(error);
+            if (!request.signal.aborted) console.error(error);
         } finally {
-            setLoading(false);
+            if (!request.signal.aborted) setLoading(false);
         }
-    }, [likedSongs, playlists, playCounts]);
+    }, [likedSongs, playlists]);
 
     useEffect(() => {
         // Handle PopState (Back Button)
         const handlePopState = (event) => {
-            const state = event.state;
-            if (state && state.folderId) {
-                if (state.folderId === 'favorites') {
-                    setCurrentFolderId('favorites');
-                    setFiles(likedSongs);
-                    setCurrentFolderName('Favorites');
-                    setLoading(false);
-                } else if (state.folderId === 'charts') {
-                    setCurrentFolderId('charts');
-                    fetchFiles('charts');
-                } else {
-                    setCurrentFolderId(state.folderId);
-                    fetchFiles(state.folderId);
-                }
-            } else {
-                setCurrentFolderId(null);
-                fetchFiles(null);
-            }
+            const folderId = folderFromLocation(event.state?.folderId);
+            setFiles([]);
+            setCurrentFolderId(folderId);
+            fetchFiles(folderId);
         };
 
         window.addEventListener('popstate', handlePopState);
         return () => window.removeEventListener('popstate', handlePopState);
-    }, [likedSongs, fetchFiles]);
+    }, [fetchFiles]);
 
     useEffect(() => {
         // Initial Fetch
-        const params = new URLSearchParams(window.location.search);
-        const folderId = params.get('folder')?.replace(
-            /^(lib:(?:album|artist):)(.*)$/s,
-            (_, prefix, name) => prefix + encodeURIComponent(name),
-        );
+        if (openedInitialFolder.current) return;
+        const folderId = folderFromLocation();
+        if (folderId && folderId !== 'drive' && token && !playlistsReady) return;
+        openedInitialFolder.current = true;
         if (folderId) {
             setCurrentFolderId(folderId);
             fetchFiles(folderId);
         } else {
             fetchFiles();
         }
-    }, []);
+    }, [fetchFiles, playlistsReady, token]);
 
     const searchFiles = useCallback(async (query, signal) => {
         if (!query.trim()) {
             fetchFiles(currentFolderId);
             return;
         }
+        folderRequest.current?.abort();
         setLoading(true);
         try {
             const res = await axios.get(`${API_BASE}/api/search?q=${encodeURIComponent(query)}`, { signal });
@@ -245,8 +297,8 @@ export function useLibrary(token) {
 
     return {
         files, setFiles, loading, setLoading, currentFolderId, setCurrentFolderId, currentFolderName, setCurrentFolderName,
-        likedSongs, playlists, playCounts,
-        fetchFiles, searchFiles, refreshPlaylists, setLikedSongs, incrementPlayCount,
+        likedSongs, playlists, playCounts, recent,
+        fetchFiles, searchFiles, refreshPlaylists, refreshRecents, toggleLike, renamePlaylist, incrementPlayCount,
         rootFolderId, scrollPositions // Adding these for completeness
     };
 }

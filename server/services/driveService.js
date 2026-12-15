@@ -11,6 +11,13 @@ class DriveService {
         this.driveClient = driveClient;
     }
 
+    static isLibraryFile(file) {
+        return file.mimeType === 'application/vnd.google-apps.folder'
+            || file.mimeType?.startsWith('audio/')
+            || /\.(mp3|m4a|flac|opus|wav|ogg|dsf)$/i.test(file.name || '')
+            || /^(mp3|m4a|flac|opus|wav|ogg|dsf)$/i.test(file.fileExtension || '');
+    }
+
     /**
      * Get file metadata from Google Drive
      * @param {string} fileId - Google Drive file ID
@@ -219,13 +226,12 @@ class DriveService {
      * Stream file for playback
      * @param {string} fileId - Google Drive file ID
      * @param {string|null} range - Optional range header (e.g., "bytes=0-1023")
+     * @param {{signal?: AbortSignal}} options - Cancellation from the browser response
      * @returns {Promise<Stream>} File stream
      */
-    async streamFile(fileId, range = null) {
+    async streamFile(fileId, range = null, { signal } = {}) {
         try {
-            const options = {
-                responseType: 'stream'
-            };
+            const options = { responseType: 'stream', signal };
 
             if (range) {
                 options.headers = { 'Range': range };
@@ -236,9 +242,13 @@ class DriveService {
                 options
             );
 
+            if (range && response.status !== 206) {
+                response.data.destroy();
+                throw new Error('Google Drive did not return the requested byte range');
+            }
             return response.data;
         } catch (error) {
-            console.error(`[Drive] Error streaming file ${fileId}:`, error.message);
+            if (!signal?.aborted) console.error(`[Drive] Error streaming file ${fileId}:`, error.message);
             throw error;
         }
     }
@@ -279,14 +289,14 @@ class DriveService {
                     if (allFiles.length >= maxFiles) break;
 
                     const res = await this.driveClient.files.list({
-                        q: `'${currentFolderId}' in parents and (mimeType = 'application/vnd.google-apps.folder' or mimeType contains 'audio/' or fileExtension = 'mp3' or fileExtension = 'm4a' or fileExtension = 'opus' or fileExtension = 'flac') and trashed = false`,
-                        fields: 'nextPageToken, files(id, name, mimeType, size, thumbnailLink, md5Checksum)',
+                        q: `'${currentFolderId}' in parents and trashed = false`,
+                        fields: 'nextPageToken, files(id, name, mimeType, size, thumbnailLink, fileExtension, md5Checksum)',
                         orderBy: 'folder, name',
                         pageSize: 1000,
                         pageToken: pageToken
                     });
 
-                    const items = res.data.files || [];
+                    const items = (res.data.files || []).filter(DriveService.isLibraryFile);
                     pageToken = res.data.nextPageToken;
 
                     const folders = items.filter(f => f.mimeType === 'application/vnd.google-apps.folder');
@@ -350,18 +360,7 @@ class DriveService {
                 const rawFiles = res.data.files || [];
 
                 // In-memory Filter
-                const filtered = rawFiles.filter(f => {
-                    const isFolder = f.mimeType === 'application/vnd.google-apps.folder';
-                    const isAudioMime = f.mimeType && f.mimeType.startsWith('audio/');
-                    // Check extension (handling case sensitivity)
-                    const ext = f.fileExtension ? f.fileExtension.toLowerCase() : ''; // fileExtension field is cleaner than parsing name
-                    // Fallback to name parsing if fileExtension is missing but name exists
-                    const nameExt = f.name.includes('.') ? f.name.split('.').pop().toLowerCase() : '';
-
-                    const isAudioExt = ['mp3', 'm4a', 'flac', 'opus', 'wav', 'ogg'].includes(ext || nameExt);
-
-                    return isFolder || isAudioMime || isAudioExt;
-                });
+                const filtered = rawFiles.filter(DriveService.isLibraryFile);
 
                 console.log(`[Drive] Page fetched: ${rawFiles.length} items. Kept ${filtered.length} (Folders/Audio).`);
 

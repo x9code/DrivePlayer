@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { IoFolderOutline, IoPencil, IoPlay, IoTrashOutline } from 'react-icons/io5';
 import axios from 'axios';
-import DesktopRail from './DesktopRail';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 const discoveredCovers = new Map();
@@ -77,7 +76,7 @@ function FolderCard({ folder, customCover, onFolderClick, onFolderPlay, onCoverU
     };
 
     return (
-        <div className="desktop-folder-card" ref={card}>
+        <div className="desktop-collection-card" ref={card}>
             <button type="button" className="desktop-cover-card" onClick={() => onFolderClick(folder.id)}>
                 <FolderArt covers={folder.coverSongIds?.length ? folder.coverSongIds : discovered || []}
                     coverUrl={customCover ? `${API_BASE}/api/folder/cover/${encodedId}?t=${refreshTrigger || 0}` : null} />
@@ -96,14 +95,14 @@ function FolderCard({ folder, customCover, onFolderClick, onFolderPlay, onCoverU
                 </label>
                 {customCover && <button type="button" className="desktop-icon-button" onClick={removeCover} disabled={uploading || removing}
                     aria-label={`Remove cover for ${folder.name}`}><IoTrashOutline size={15} /></button>}
-                <button type="button" className="desktop-icon-button" onClick={() => onFolderPlay(folder.id)}
-                    aria-label={`Shuffle ${folder.name}`}><IoPlay size={15} /></button>
             </div>
+            <button type="button" className="desktop-icon-button desktop-collection-play" onClick={() => onFolderPlay(folder.id)}
+                aria-label={`Play folder ${folder.name}`}><IoPlay size={16} aria-hidden="true" /></button>
         </div>
     );
 }
 
-export default function HorizontalFolderNavigation({ folders, onFolderClick, onFolderPlay, onCoverUpload, uploadingFolderId, refreshTrigger }) {
+export default function DriveFolderGrid({ folders, onFolderClick, onFolderPlay, onCoverUpload, uploadingFolderId, refreshTrigger }) {
     const [customCovers, setCustomCovers] = useState({});
     const ids = folders.map(folder => folder.id).sort().join(',');
 
@@ -117,11 +116,11 @@ export default function HorizontalFolderNavigation({ folders, onFolderClick, onF
     }, [ids, refreshTrigger]);
 
     return (
-        <DesktopRail title="Drive folders" labelId="desktop-folders-title" className="desktop-cover-grid">
+        <section aria-label="Folders" className="desktop-drive-grid">
             {folders.map(folder => <FolderCard key={folder.id} folder={folder} customCover={Boolean(customCovers[folder.id])}
                 onFolderClick={onFolderClick} onFolderPlay={onFolderPlay} onCoverUpload={onCoverUpload}
                 onRemoveCover={id => setCustomCovers(previous => ({ ...previous, [id]: false }))}
                 uploading={uploadingFolderId === folder.id} refreshTrigger={refreshTrigger} />)}
-        </DesktopRail>
+        </section>
     );
 }

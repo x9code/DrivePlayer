@@ -7,6 +7,7 @@ import SongList from './components/SongList'
 import Sidebar from './components/Sidebar' // [NEW]
 import ConfirmModal from './components/ConfirmModal'
 import DesktopHome from './components/DesktopHome'
+import StartupStatus from './components/StartupStatus'
 import MobileNav from './components/MobileNav' // [NEW]
 import { IoSearchOutline, IoCloseOutline, IoHeart, IoHeartOutline, IoSettingsOutline, IoArrowBack, IoFilterOutline, IoChevronDown, IoChevronUp, IoPlay, IoLibrary, IoCloudDownloadOutline, IoGridOutline, IoListOutline, IoShuffle, IoDiscOutline, IoPersonOutline } from 'react-icons/io5'
 import './mobile-redesign.css';
@@ -25,11 +26,11 @@ const ArtistGridLazy = lazy(() => import('./components/LibraryViews').then(m => 
 
 import { cleanTitle } from './utils/format';
 import { groupDuplicateFiles } from './utils/duplicateFiles';
+import { orderAlbumTracks, orderFolderTracks } from './utils/trackOrder';
 import { AuthProvider, useAuth } from './context/AuthContext'; // [NEW]
 import { useTheme } from './hooks/useTheme';
 import { useLibrary } from './hooks/useLibrary';
 import { useListeningHistory } from './hooks/useListeningHistory';
-import { recentlyPlayed } from './utils/listeningHistory';
 
 // Null fallback for lazy modals (no visual flash since they're overlays)
 const NullFallback = () => null;
@@ -51,13 +52,13 @@ function AppContent() {
   const { user, token, logout, loading: authLoading } = useAuth(); // [NEW] Auth Hook
 
   const {
-    themeColor, gradientEnabled, setGradientEnabled, extractColor, defaultColor, setDefaultColor, useAlbumColor, setUseAlbumColor
+    amoled, setAmoled, themeColor, gradientEnabled, setGradientEnabled, extractColor, defaultColor, setDefaultColor, useAlbumColor, setUseAlbumColor
   } = useTheme();
 
   const {
     files, setFiles, loading, setLoading, currentFolderId, setCurrentFolderId, currentFolderName, setCurrentFolderName,
-    likedSongs, playlists, playCounts,
-    fetchFiles, searchFiles, refreshPlaylists, setLikedSongs, incrementPlayCount,
+    likedSongs, playlists, playCounts, recent,
+    fetchFiles, searchFiles, refreshPlaylists, refreshRecents, toggleLike, renamePlaylist, incrementPlayCount,
     rootFolderId, scrollPositions
   } = useLibrary(token);
 
@@ -86,12 +87,16 @@ function AppContent() {
   }, []);
   // --- Queue System ---
   const [queue, setQueue] = useState([]);
+  const [restartPlayback, setRestartPlayback] = useState(0);
+  const collectionPlayRequest = useRef(null);
+
+  useEffect(() => () => collectionPlayRequest.current?.abort(), []);
 
   const [confirmModal, setConfirmModal] = useState({ isOpen: false, title: '', message: '', onConfirm: null });
 
   // Mobile Detection
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
-  const [mobileActiveTab, setMobileActiveTab] = useState('root');
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
 
   useEffect(() => {
     const handleResize = () => setIsMobile(window.innerWidth < 768);
@@ -120,6 +125,7 @@ function AppContent() {
     searchRequest.current?.abort();
     setSearchQuery('');
     setIsSearching(false);
+    setMobileSearchOpen(false);
     setCurrentFolderId(null);
     setCurrentFolderName('Library');
     fetchFiles(null);
@@ -129,65 +135,10 @@ function AppContent() {
 
   // Nav helper for Sidebar
   const handleSidebarNavigate = (id) => {
-    clearTimeout(searchTimeout.current);
-    searchRequest.current?.abort();
     if (id === null) {
       handleGoHome();
-    } else if (id === 'favorites') {
-      setSearchQuery('');
-      setIsSearching(false);
-      setCurrentFolderId('favorites');
-      setFiles(likedSongs);
-      setCurrentFolderName('Favorites');
-      loading && setLoading(false);
-      window.history.pushState({ folderId: 'favorites' }, '', '?folder=favorites');
-    } else if (id === 'charts') {
-      setSearchQuery('');
-      setIsSearching(false);
-      setCurrentFolderId('charts');
-      fetchFiles('charts');
-      setCurrentFolderName('Top 20 Charts');
-      window.history.pushState({ folderId: 'charts' }, '', '?folder=charts');
-    } else if (id === 'profile' || id === 'recents') {
-      setSearchQuery('');
-      setIsSearching(false);
-      setCurrentFolderId(id);
-      setFiles([]);
-      setCurrentFolderName(id === 'profile' ? 'Profile' : 'Recently played');
-      loading && setLoading(false);
-      window.history.pushState({ folderId: id }, '', `?folder=${id}`);
-    } else if (id.startsWith('lib:')) {
+    } else if (['favorites', 'profile', 'recents', 'drive'].includes(id) || id.startsWith('lib:') || playlists.some(p => p.id === String(id))) {
       handleFolderClick(id);
-    } else {
-      const playlist = playlists.find(p => p.id === String(id));
-      if (playlist) {
-        setSearchQuery('');
-        setIsSearching(false);
-        setCurrentFolderId(id);
-        setFiles(playlist.songs || []);
-        setCurrentFolderName(playlist.name);
-        setLoading(false);
-        window.history.pushState({ folderId: id }, '', `?folder=${id}`);
-      }
-    }
-  };
-
-  const toggleLike = async (song) => {
-    if (!song) return;
-    const exists = (likedSongs || []).find(s => s.id === song.id);
-
-    // Optimistic Update
-    setLikedSongs(prev => exists ? prev.filter(s => s.id !== song.id) : [...prev, song]);
-
-    try {
-      if (exists) {
-        await axios.delete(`${API_BASE}/api/favorites/${song.id}`);
-      } else {
-        await axios.post(`${API_BASE}/api/favorites/${song.id}`);
-      }
-    } catch (e) {
-      console.error("Failed to toggle like", e);
-      // Revert on failure (could improve this)
     }
   };
 
@@ -251,12 +202,28 @@ function AppContent() {
 
   const searchTimeout = useRef(null);
 
+  useEffect(() => {
+    const exitSearch = () => {
+      clearTimeout(searchTimeout.current);
+      searchRequest.current?.abort();
+      setSearchQuery('');
+      setIsSearching(false);
+      setMobileSearchOpen(false);
+    };
+    window.addEventListener('popstate', exitSearch);
+    return () => window.removeEventListener('popstate', exitSearch);
+  }, []);
+
+  const activePlaylist = isSearching ? undefined : playlists.find(playlist => playlist.id === currentFolderId);
+  const viewFiles = !isSearching && currentFolderId === 'favorites' ? likedSongs : activePlaylist ? activePlaylist.songs : files;
+  const viewTitle = activePlaylist?.name || currentFolderName;
+
   // Sorting Logic
   const sortedFiles = useMemo(() => {
-    if (!files || !Array.isArray(files)) return [];
+    if (!Array.isArray(viewFiles)) return [];
     // 1. Separate folders and files
-    const folders = files.filter(f => f.mimeType === 'application/vnd.google-apps.folder');
-    let songs = files.filter(f => f.mimeType !== 'application/vnd.google-apps.folder');
+    const folders = viewFiles.filter(f => f.mimeType === 'application/vnd.google-apps.folder');
+    const songs = viewFiles.filter(f => f.mimeType !== 'application/vnd.google-apps.folder');
 
     // 2. Sort Songs
     songs.sort((a, b) => {
@@ -284,7 +251,7 @@ function AppContent() {
 
     // 3. Return combined (Folders always first)
     return [...folders, ...songs];
-  }, [files, sortOption, sortDirection]);
+  }, [viewFiles, sortOption, sortDirection]);
 
   const groupedSearchFiles = useMemo(() => isSearching ? groupDuplicateFiles(sortedFiles, currentSong?.id) : sortedFiles,
     [isSearching, sortedFiles, currentSong?.id]);
@@ -355,7 +322,7 @@ function AppContent() {
   const handleFolderClick = (folderId) => {
     clearTimeout(searchTimeout.current);
     searchRequest.current?.abort();
-    if (mobileActiveTab === 'search') setMobileActiveTab('root');
+    setMobileSearchOpen(false);
     // Save current scroll position
     if (mainScrollRef.current) {
       const key = currentFolderId || 'root';
@@ -378,7 +345,7 @@ function AppContent() {
   const handleBack = () => {
     if (isSearching || mobileActiveTab === 'search') {
       clearSearch();
-      setMobileActiveTab('root');
+      setMobileSearchOpen(false);
       return;
     }
     // Save current scroll before going back
@@ -425,6 +392,7 @@ function AppContent() {
 
   // Playback Handlers
   const handlePlay = (song, tracks = sortedFiles) => {
+    collectionPlayRequest.current?.abort();
     if (currentSong?.id === song.id) {
       setIsPlaying(!isPlaying);
     } else {
@@ -435,47 +403,63 @@ function AppContent() {
     }
   };
 
+  const playCollection = (songs, { shuffle = false, restart = false } = {}) => {
+    collectionPlayRequest.current?.abort();
+    if (!songs?.length) return;
+    const song = songs[shuffle ? Math.floor(Math.random() * songs.length) : 0];
+    setQueue(songs);
+    setIsShuffle(shuffle);
+    setCurrentSong({ ...song, title: song.title || cleanTitleCallback(song.name) });
+    if (restart) setRestartPlayback(previous => previous + 1);
+    setIsPlaying(true);
+  };
+
   const handleFolderPlay = async (folderId) => {
+    collectionPlayRequest.current?.abort();
+    const request = new AbortController();
+    collectionPlayRequest.current = request;
     try {
-      const res = await axios.get(`${API_BASE}/api/files/recursive?folderId=${folderId}`);
-      const songList = res.data.files.filter(f => f.mimeType !== 'application/vnd.google-apps.folder');
-      if (songList.length > 0) {
-        setQueue(songList);
-        setIsShuffle(true);
-        const randomIndex = Math.floor(Math.random() * songList.length);
-        const randomSong = songList[randomIndex];
-        setCurrentSong({ ...randomSong, title: randomSong.title || cleanTitleCallback(randomSong.name) });
-        setIsPlaying(true);
+      const { data } = await axios.get(`${API_BASE}/api/files/recursive`, {
+        params: { folderId }, signal: request.signal,
+      });
+      if (!request.signal.aborted) {
+        collectionPlayRequest.current = null;
+        playCollection(orderFolderTracks(data.files), { restart: true });
       }
-    } catch (e) { console.error(e); }
+    } catch (error) {
+      if (!request.signal.aborted) console.error('Could not play folder:', error);
+    } finally {
+      if (collectionPlayRequest.current === request) collectionPlayRequest.current = null;
+    }
   };
 
   const handleShufflePlay = async () => {
+    collectionPlayRequest.current?.abort();
     const songList = isRecentView ? recentTracks : groupedSearchFiles.filter(f => f.mimeType !== 'application/vnd.google-apps.folder');
     if (songList.length > 0) {
-      setQueue(songList);
-      const randomIndex = Math.floor(Math.random() * songList.length);
-      const randomSong = songList[randomIndex];
-      setCurrentSong({ ...randomSong, title: randomSong.title || cleanTitleCallback(randomSong.name) });
-      setIsPlaying(true);
-      setIsShuffle(true);
+      playCollection(songList, { shuffle: true });
       return;
     }
 
     const rootId = isRecentView ? null : rootFolderId.current || currentFolderId;
     if (rootId) {
+      const request = new AbortController();
+      collectionPlayRequest.current = request;
       setLoading(true);
       try {
-        const res = await axios.get(`${API_BASE}/api/files/recursive?folderId=${rootId}`);
-        const allSongs = res.data.files.filter(f => f.mimeType !== 'application/vnd.google-apps.folder');
-        if (allSongs.length > 0) {
-          setQueue(allSongs);
-          setIsShuffle(true);
-          const randomIndex = Math.floor(Math.random() * allSongs.length);
-          setCurrentSong({ ...allSongs[randomIndex], title: allSongs[randomIndex].title || cleanTitleCallback(allSongs[randomIndex].name) });
-          setIsPlaying(true);
+        const { data } = await axios.get(`${API_BASE}/api/files/recursive`, {
+          params: { folderId: rootId }, signal: request.signal,
+        });
+        if (!request.signal.aborted) {
+          collectionPlayRequest.current = null;
+          playCollection(data.files.filter(file => file.mimeType !== 'application/vnd.google-apps.folder'), { shuffle: true });
         }
-      } catch (e) { console.error(e); } finally { setLoading(false); }
+      } catch (error) {
+        if (!request.signal.aborted) console.error('Could not shuffle library:', error);
+      } finally {
+        if (collectionPlayRequest.current === request) collectionPlayRequest.current = null;
+        setLoading(false);
+      }
     }
   };
 
@@ -572,41 +556,12 @@ function AppContent() {
     if (repeatMode === 'count') repeatRemaining.current = repeatCount;
   }, [repeatCount]);
 
-  const handleAlbumPlay = (songs) => {
-    if (!songs || songs.length === 0) return;
-    setQueue(songs);
-    setIsShuffle(false);
-    setCurrentSong({ ...songs[0], title: songs[0].title || cleanTitleCallback(songs[0].name) });
-    setIsPlaying(true);
-  };
+  const handleAlbumPlay = songs => playCollection(orderAlbumTracks(songs ?? []), { restart: true });
 
-  const handleAlbumShuffle = (songs) => {
-    if (!songs || songs.length === 0) return;
-    setQueue(songs);
-    setIsShuffle(true);
-    const randomIndex = Math.floor(Math.random() * songs.length);
-    const randomSong = songs[randomIndex];
-    setCurrentSong({ ...randomSong, title: randomSong.title || cleanTitleCallback(randomSong.name) });
-    setIsPlaying(true);
-  };
+  const handleAlbumShuffle = songs => playCollection(songs, { shuffle: true });
 
-  const handleArtistPlay = (songs) => {
-    if (!songs || songs.length === 0) return;
-    setQueue(songs);
-    setIsShuffle(false);
-    setCurrentSong({ ...songs[0], title: songs[0].title || cleanTitleCallback(songs[0].name) });
-    setIsPlaying(true);
-  };
-
-  const handleArtistShuffle = (songs) => {
-    if (!songs || songs.length === 0) return;
-    setQueue(songs);
-    setIsShuffle(true);
-    const randomIndex = Math.floor(Math.random() * songs.length);
-    const randomSong = songs[randomIndex];
-    setCurrentSong({ ...randomSong, title: randomSong.title || cleanTitleCallback(randomSong.name) });
-    setIsPlaying(true);
-  };
+  const handleArtistPlay = songs => playCollection(songs);
+  const handleArtistShuffle = songs => playCollection(songs, { shuffle: true });
 
   const handleSortChange = (option) => {
     if (sortOption === option) {
@@ -615,10 +570,6 @@ function AppContent() {
       setSortOption(option);
       setSortDirection('asc');
     }
-  };
-
-  const handleRenamePlaylist = (id, newName) => {
-    axios.put(`${API_BASE}/api/playlists/${id}`, { name: newName }).then(refreshPlaylists).catch(console.error);
   };
 
   useEffect(() => {
@@ -631,54 +582,47 @@ function AppContent() {
     return () => window.removeEventListener('audio-ended', handleSongEnded);
   }, [currentSong, isShuffle, repeatMode, queue]);
 
+  const countedPlay = useRef(null);
+  const songId = currentSong?.id;
   useEffect(() => {
-    if (currentSong && isPlaying) {
-      const timer = setTimeout(() => {
-        incrementPlayCount(currentSong.id);
-      }, 5000);
-      return () => clearTimeout(timer);
-    }
-  }, [currentSong?.id]);
+    if (countedPlay.current?.id !== songId) countedPlay.current = { id: songId, counted: false };
+    if (!songId || !isPlaying || countedPlay.current.counted) return;
+    const timer = setTimeout(() => {
+      countedPlay.current.counted = true;
+      incrementPlayCount(songId);
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, [songId, isPlaying, incrementPlayCount]);
 
   const handleMobileNav = (tab) => {
       if (tab === 'search') {
           flushSync(() => {
-              setMobileActiveTab('search');
               if (currentFolderId === 'profile' || ['lib:albums', 'lib:artists'].includes(currentFolderId)) handleGoHome();
+              setMobileSearchOpen(true);
           });
           if (mainScrollRef.current) mainScrollRef.current.scrollTop = 0;
           mobileSearchRef.current?.focus({ preventScroll: true });
           return;
       }
-      setMobileActiveTab(tab);
-      if (tab === 'root') {
-          handleGoHome();
-      } else if (tab === 'favorites') {
-          handleSidebarNavigate('favorites');
-      } else if (tab === 'profile') {
-          handleSidebarNavigate('profile');
-      }
+      handleSidebarNavigate(tab === 'root' ? null : tab);
   };
 
-  // Determine what the user is currently looking at to highlight the correct mobile tab
-  useEffect(() => {
-      if (isMobile) {
-          if (isSearching) setMobileActiveTab('search');
-          else if (currentFolderId === 'favorites') setMobileActiveTab('favorites');
-          else if (currentFolderId === 'profile') setMobileActiveTab('profile');
-          else if (!isSearching && currentFolderId !== 'favorites' && currentFolderId !== 'profile' && mobileActiveTab !== 'search') setMobileActiveTab('root');
-      }
-  }, [currentFolderId, isSearching, isMobile]);
-
   const isLibraryRoot = currentFolderId === null || currentFolderId === rootFolderId.current;
+  const isDriveFolders = currentFolderId === 'drive' && !isSearching;
+  const isDriveFolder = Boolean(currentFolderId && !isLibraryRoot && !activePlaylist
+    && !['profile', 'favorites', 'drive', 'recents'].includes(currentFolderId) && !currentFolderId.startsWith('lib:'));
+  const driveActive = isDriveFolders || (isDriveFolder && !isSearching);
+  const mobileActiveTab = isSearching || mobileSearchOpen ? 'search'
+    : driveActive ? 'drive'
+      : ['favorites', 'profile'].includes(currentFolderId) ? currentFolderId : 'root';
   const isMobileHome = isMobile && isLibraryRoot && !isSearching && mobileActiveTab !== 'search';
   const isDesktopHome = !isMobile && isLibraryRoot && !isSearching;
   const isRecentView = currentFolderId === 'recents' && !isSearching;
-  const listeningHistory = useListeningHistory(isMobileHome || isDesktopHome || isRecentView ? user?.username : undefined);
-  const recentTracks = useMemo(() => recentlyPlayed(listeningHistory?.records || [], isRecentView ? 100 : isMobile ? 8 : 16), [listeningHistory, isRecentView, isMobile]);
+  const listeningHistory = useListeningHistory(isDesktopHome ? user?.username : undefined);
+  const recentTracks = useMemo(() => recent.tracks.slice(0, isRecentView ? 100 : isMobile ? 8 : 16),
+    [recent.tracks, isRecentView, isMobile]);
+  const recentEmptyMessage = recent.unavailable ? 'Recently played is temporarily unavailable.' : 'Tracks played on this account will appear here.';
   const playRecent = song => handlePlay(song, recentTracks);
-  const homeFolders = isDesktopHome ? sortedFiles.filter(file => file.mimeType === 'application/vnd.google-apps.folder') : [];
-  const homeTracks = isDesktopHome ? sortedFiles.filter(file => file.mimeType !== 'application/vnd.google-apps.folder') : [];
   const hasMobileLibrary = currentFolderId !== 'profile' && !['lib:albums', 'lib:artists'].includes(currentFolderId);
   const mobileFolderCount = sortedFiles.filter(file => file.mimeType === 'application/vnd.google-apps.folder').length;
   const mobileTrackCount = sortedFiles.length - mobileFolderCount;
@@ -690,13 +634,13 @@ function AppContent() {
   return (
     <div data-mobile-home={isMobileHome} data-desktop-home={isDesktopHome} data-sidebar-compact={compactSidebar}
       className="mobile-redesign driveplayer-shell min-h-screen bg-transparent text-white selection:bg-primary selection:text-black relative z-0">
-      <div className="library-base-layer fixed inset-0 bg-darker -z-50" />
+      <div className="library-base-layer fixed inset-0 -z-50" />
 
       {/* Dynamic Background Gradient (Conditional) */}
       {/* Mobile: single flat gradient (no radial layers, no opacity transition = no composite layer churn) */}
       {/* Desktop: rich multi-layer radial gradient with smooth fade */}
       <div
-        className={`library-ambient-layer fixed inset-0 pointer-events-none -z-10 ${!isMobile ? 'transition-opacity duration-1000' : ''} ${gradientEnabled ? 'opacity-100' : 'opacity-0'}`}
+        className={`library-ambient-layer fixed inset-0 pointer-events-none -z-10 ${!isMobile ? 'transition-opacity duration-1000' : ''} ${gradientEnabled && !amoled ? 'opacity-100' : 'opacity-0'}`}
         style={{
           background: isMobile
             ? `radial-gradient(ellipse at 85% 0%, rgba(${themeColor}, .34), transparent 65%)`
@@ -716,6 +660,7 @@ function AppContent() {
           <Sidebar
             currentFolderId={currentFolderId}
             homeActive={isDesktopHome}
+            driveActive={driveActive}
             recentActive={isRecentView}
             onNavigate={handleSidebarNavigate}
             onSearch={() => desktopSearchRef.current?.focus()}
@@ -740,7 +685,7 @@ function AppContent() {
             </button>
           ) : !isDesktopHome && (
             <div className="flex items-center gap-3 min-w-0">
-              <h1 className="text-xl font-semibold tracking-tight md:block truncate drop-shadow-sm">{isSearching ? 'Search' : currentFolderName || 'DrivePlayer'}</h1>
+              <h1 className="text-xl font-semibold tracking-tight md:block truncate drop-shadow-sm">{isSearching ? 'Search' : viewTitle || 'DrivePlayer'}</h1>
             </div>
           )}
         </div>
@@ -788,14 +733,7 @@ function AppContent() {
               {/* Dropdown */}
               {showSortMenu && (
                 <div
-                  className="absolute right-0 top-full mt-2 w-48 rounded-2xl overflow-hidden p-1.5 z-50 animate-in fade-in zoom-in-95 duration-200 shadow-2xl ring-1 ring-white/10 backdrop-blur-2xl"
-                  style={{
-                    background: `
-                      radial-gradient(circle at 0% 0%, rgba(${themeColor},0.28) 0%, transparent 55%),
-                      radial-gradient(circle at 100% 0%, rgba(${themeColor},0.18) 0%, transparent 55%),
-                      linear-gradient(180deg, rgba(15,15,15,0.96), rgba(5,5,5,0.98))
-                    `
-                  }}
+                  className="absolute right-0 top-full mt-2 w-48 glass-panel rounded-2xl overflow-hidden p-1.5 z-50 animate-in fade-in zoom-in-95 duration-200 shadow-2xl ring-1 ring-white/10"
                 >
                   <div className="px-3 py-2 text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Sort By</div>
                   {['name', 'date', 'size'].map(opt => (
@@ -877,9 +815,7 @@ function AppContent() {
           </button>}
 
           {/* Download Folder Button - Only show when inside a real Drive folder */}
-          {currentFolderId &&
-            !['profile', 'favorites', 'charts', 'recents'].includes(currentFolderId) &&
-            !currentFolderId.startsWith('lib:') && (
+          {isDriveFolder && !isSearching && (
               <button
                 onClick={() => window.open(`${API_BASE}/api/download/folder/${currentFolderId}`, '_blank')}
                 className="glass-button w-10 h-10 rounded-full flex items-center justify-center text-zinc-300 hover:text-white hover:scale-105"
@@ -900,9 +836,14 @@ function AppContent() {
             </button>
           )}
           {isMobileHome && (
-            <button type="button" title="Open profile" className="mobile-home-profile" onClick={() => handleMobileNav('profile')}>
-              <IoPersonOutline size={18} aria-hidden="true" />
-            </button>
+            <>
+              <button type="button" aria-label="Playlists" title="Playlists" className="mobile-home-profile" onClick={() => setShowLibrary(true)}>
+                <IoLibrary size={18} aria-hidden="true" />
+              </button>
+              <button type="button" title="Open profile" className="mobile-home-profile" onClick={() => handleMobileNav('profile')}>
+                <IoPersonOutline size={18} aria-hidden="true" />
+              </button>
+            </>
           )}
         </div>
 
@@ -917,7 +858,7 @@ function AppContent() {
           <section className="mobile-library-intro" aria-labelledby="mobile-library-title">
             <div key={isSearching ? 'search' : currentFolderId || 'root'} className="mobile-library-title-row">
               <div className="min-w-0">
-                <h1 id="mobile-library-title">{mobileActiveTab === 'search' || isSearching ? 'Search' : currentFolderName || 'Library'}</h1>
+                <h1 id="mobile-library-title">{mobileActiveTab === 'search' || isSearching ? 'Search' : viewTitle || 'Library'}</h1>
                 {!loading && mobileSummary && <p>{mobileSummary}</p>}
               </div>
               {!loading && sortedFiles.length > 0 && (
@@ -959,31 +900,25 @@ function AppContent() {
         ) : isDesktopHome ? (
           <DesktopHome
             rootFolderId={rootFolderId.current}
-            folders={homeFolders}
-            playlists={playlists}
             onManagePlaylists={() => setShowLibrary(true)}
-            loading={loading}
+            loading={loading || recent.loading}
             recentTracks={recentTracks}
+            recentEmptyMessage={recentEmptyMessage}
             listeningRecords={listeningHistory?.records}
             playCounts={playCounts}
             currentSong={currentSong}
             onPlayTrack={handlePlay}
             onNavigate={handleSidebarNavigate}
+            onAlbumPlay={handleAlbumPlay}
             onFolderClick={handleFolderClick}
-            onFolderPlay={handleFolderPlay}
-            onCoverUpload={handleCoverUpload}
-            uploadingFolderId={uploadingFolderId}
-            refreshTrigger={refreshTrigger}
-          >
-            {homeTracks.length > 0 && <SongList files={homeTracks} playCounts={playCounts} currentSong={currentSong}
-              onPlay={handlePlay} cleanTitle={cleanTitleCallback} likedSongs={likedSongs} toggleLike={toggleLike}
-              onAddPlaylist={setSongToAdd} />}
-          </DesktopHome>
+          />
+        ) : isMobileHome && (loading || recent.loading) ? (
+          <StartupStatus />
         ) : (
           <SongList
-            files={isSearching ? displayedSearchFiles : isRecentView ? recentTracks : currentFolderId === 'charts' ? files : sortedFiles}
+            files={isSearching ? displayedSearchFiles : isRecentView ? recentTracks : sortedFiles}
             playCounts={playCounts}
-            loading={isRecentView ? !listeningHistory && Boolean(user?.username) : loading}
+            loading={isRecentView ? recent.loading : loading}
             currentSong={currentSong}
             onPlay={isSearching ? song => handlePlay(song, groupDuplicateFiles(sortedFiles, song.id)) : isRecentView ? playRecent : handlePlay}
             onFolderClick={handleFolderClick}
@@ -992,20 +927,23 @@ function AppContent() {
             likedSongs={likedSongs}
             toggleLike={toggleLike}
             onAddPlaylist={(song) => setSongToAdd(song)}
-            activePlaylist={isSearching ? undefined : playlists.find(p => p.id === currentFolderId)}
+            activePlaylist={activePlaylist}
+            onPlayPlaylist={songs => playCollection(songs, { restart: true })}
             trackHeadingAction={searchCopyCount > 0 && (
               <button type="button" className="desktop-text-button rounded-lg px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/10"
                 onClick={() => setShowSearchCopies(previous => !previous)}>
                 {showSearchCopies ? 'Group copies' : `Show ${searchCopyCount} extra ${searchCopyCount === 1 ? 'copy' : 'copies'}`}
               </button>
             )}
-            onRenamePlaylist={handleRenamePlaylist}
+            onRenamePlaylist={renamePlaylist}
             viewMode={viewMode}
             mobileHome={isMobileHome}
+            desktopDriveFolders={isDriveFolders && !isMobile}
             showTrackArtwork={isRecentView}
             recentTracks={isMobileHome ? recentTracks : undefined}
             onPlayRecent={playRecent}
-            emptyMessage={isRecentView ? 'Tracks you play in this browser will appear here.' : undefined}
+            onViewHistory={() => handleSidebarNavigate('recents')}
+            emptyMessage={isRecentView || isMobileHome ? recentEmptyMessage : undefined}
             onCoverUpload={handleCoverUpload}
             uploadingFolderId={uploadingFolderId}
             refreshTrigger={refreshTrigger}
@@ -1017,8 +955,10 @@ function AppContent() {
       <Suspense fallback={<NullFallback />}>
         <Player
           currentSong={currentSong}
+          restartPlayback={restartPlayback}
           shortcutsBlocked={showSettings || showLibrary || Boolean(songToAdd) || confirmModal.isOpen}
           account={user?.username}
+          onDsfMetadataLoaded={refreshRecents}
           isPlaying={isPlaying}
           setIsPlaying={setIsPlaying}
           onNext={handleNext}
@@ -1045,6 +985,8 @@ function AppContent() {
           showSettings && (
             <SettingsModal
               onClose={() => setShowSettings(false)}
+              amoled={amoled}
+              onToggleAmoled={() => setAmoled(previous => !previous)}
               compactSidebar={compactSidebar}
               onToggleCompactSidebar={isMobile ? undefined : () => setCompactSidebar(previous => !previous)}
               gradientEnabled={gradientEnabled}
@@ -1052,7 +994,6 @@ function AppContent() {
               defaultColor={defaultColor}
               onSetDefaultColor={setDefaultColor}
               useAlbumColor={useAlbumColor}
-              themeColor={themeColor}
               onSetUseAlbumColor={setUseAlbumColor}
             />
           )
@@ -1062,11 +1003,10 @@ function AppContent() {
           showLibrary && (
             <LibraryModal
               onClose={() => setShowLibrary(false)}
-              onPlay={handlePlay}
-              currentSong={currentSong}
-              cleanTitle={cleanTitle}
-              likedSongs={likedSongs}
-              toggleLike={toggleLike}
+              onOpenPlaylist={id => {
+                setShowLibrary(false);
+                handleSidebarNavigate(id);
+              }}
               playlists={playlists}
               onPlaylistUpdate={refreshPlaylists}
               onDeletePlaylist={handleDeletePlaylist}
@@ -1109,7 +1049,7 @@ function AppContent() {
 function App() {
   return (
     <BrowserRouter>
-      <AuthProvider>
+      <AuthProvider fallback={<StartupStatus />}>
         <AppWrapper />
       </AuthProvider>
     </BrowserRouter>
@@ -1117,22 +1057,19 @@ function App() {
 }
 
 function AppWrapper() {
-  const { user, loading } = useAuth();
+  const { user } = useAuth();
   const location = useLocation();
-
-  // While auth is resolving, show nothing (initial-loader from index.html handles this)
-  if (loading) return null;
 
   // Require authentication before rendering the app
   if (!user) {
     return (
-      <Suspense fallback={null}>
+      <Suspense fallback={<StartupStatus />}>
         <AuthScreen />
       </Suspense>
     );
   }
 
-  return <AppContent />
+  return <AppContent key={user.username} />
 }
 
 export default App;

@@ -10,6 +10,7 @@ const axios = require('axios');
 const CacheService = require('./services/cacheService');
 const ArtService = require('./services/artService');
 const DriveService = require('./services/driveService');
+const { isDsfTrack, streamDsf } = require('./services/dsfPlayback');
 const MetadataService = require('./services/metadataService');
 const LocalLibraryService = require('./services/libraryService'); 
 const SyncService = require('./services/syncService');
@@ -219,6 +220,7 @@ app.get('/api/auth/me', authenticateToken, async (req, res) => {
 app.get('/api/favorites', authenticateToken, async (req, res) => {
     try {
         const favorites = await LocalLibraryService.getFavorites(req.user.username);
+        res.set('Cache-Control', 'no-store');
         res.json(favorites);
     } catch (e) {
         res.status(500).json({ error: e.message });
@@ -247,6 +249,7 @@ app.delete('/api/favorites/:fileId', authenticateToken, async (req, res) => {
 app.get('/api/playlists', authenticateToken, async (req, res) => {
     try {
         const playlists = await LocalLibraryService.getPlaylists(req.user.username);
+        res.set('Cache-Control', 'no-store');
         res.json(playlists);
     } catch (e) {
         res.status(500).json({ error: e.message });
@@ -260,6 +263,20 @@ app.post('/api/playlists', authenticateToken, async (req, res) => {
         res.json({ success: true });
     } catch (e) {
         res.status(500).json({ error: e.message });
+    }
+});
+
+app.put('/api/playlists/:id', authenticateToken, async (req, res) => {
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    if (!name) return res.status(400).json({ error: 'Enter a playlist name.' });
+
+    try {
+        const playlist = await LocalLibraryService.renamePlaylist(req.user.username, req.params.id, name);
+        if (!playlist) return res.status(404).json({ error: 'Playlist not found.' });
+        res.json(playlist);
+    } catch (error) {
+        console.error('[Playlists] Rename failed:', error.message);
+        res.status(500).json({ error: 'Could not rename playlist.' });
     }
 });
 
@@ -283,6 +300,17 @@ app.post('/api/playlists/:id/songs', authenticateToken, async (req, res) => {
 });
 
 // Play Counts
+app.get('/api/recents', authenticateToken, async (req, res) => {
+    try {
+        const tracks = await LocalLibraryService.getRecentTracks(req.user.username);
+        const enriched = metadataService ? metadataService.enrichList(tracks) : tracks;
+        res.set('Cache-Control', 'no-store').json(enriched);
+    } catch (error) {
+        console.error('[Recently played] Read failed:', error.message);
+        res.status(500).json({ error: 'Could not load recently played tracks.' });
+    }
+});
+
 app.get('/api/playcounts', authenticateToken, async (req, res) => {
     try {
         const counts = await LocalLibraryService.getPlayCounts(req.user.username);
@@ -368,16 +396,10 @@ app.get('/api/files', async (req, res) => {
         }
 
         // Fallback if service not ready (shouldn't happen if initialized correctly)
-        const filesRes = await driveClient.files.list({
-            q: `'${targetFolderId}' in parents and (mimeType = 'application/vnd.google-apps.folder' or mimeType contains 'audio/' or fileExtension = 'mp3' or fileExtension = 'm4a' or fileExtension = 'opus' or fileExtension = 'flac')`,
-            fields: 'files(id, name, mimeType, size, thumbnailLink, createdTime)',
-            orderBy: 'folder, name'
-        });
-
-
+        const fallbackDrive = new DriveService(driveClient);
+        let files = await fallbackDrive.getFilesInFolder(targetFolderId);
 
         // Enrich with Metadata
-        let files = filesRes.data.files || [];
         if (metadataService) {
             files = metadataService.enrichList(files);
         }
@@ -606,7 +628,7 @@ app.get('/api/metadata/:fileId', async (req, res) => {
 
     try {
         // Add timeout to prevent metadata fetch from blocking playback
-        const timeoutMs = 10000; // 10 seconds
+        const timeoutMs = 25000; // Leave time to read a DSF tag containing full-size artwork.
         const metadataPromise = metadataService.getOrParseMetadata(req.params.fileId);
         const timeoutPromise = new Promise((_, reject) =>
             setTimeout(() => reject(new Error('Metadata timeout')), timeoutMs)
@@ -622,6 +644,7 @@ app.get('/api/metadata/:fileId', async (req, res) => {
             track: metadata.track,
             duration: metadata.duration,
             filename: metadata.filename,
+            artwork: Boolean(metadata.artwork),
             // Tech Details
             sampleRate: metadata.sampleRate,
             bitrate: metadata.bitrate,
@@ -984,12 +1007,13 @@ app.get('/api/stream/:fileId', async (req, res) => {
     if (!driveClient) return res.status(500).json({ error: 'Drive not authenticated' });
 
     const fileId = req.params.fileId;
+    if (!/^[A-Za-z0-9_-]+$/.test(fileId)) return res.status(400).send('Invalid file ID');
     const range = req.headers.range;
 
     console.log(`[Stream] Request: ${fileId} | Range: ${range}`);
 
     try {
-        let fileSize, mimeType;
+        let fileSize, mimeType, fileName;
 
         // [Fix 2] Check local DB first — avoids a 300-600ms Drive API round-trip on every stream start
         try {
@@ -997,6 +1021,7 @@ app.get('/api/stream/:fileId', async (req, res) => {
             if (dbFile && dbFile.size && dbFile.mimeType) {
                 fileSize = parseInt(dbFile.size);
                 mimeType = dbFile.mimeType;
+                fileName = dbFile.name;
                 console.log(`[Stream] Metadata from DB (fast): Size=${fileSize}, Type=${mimeType}`);
             }
         } catch (dbErr) {
@@ -1004,23 +1029,33 @@ app.get('/api/stream/:fileId', async (req, res) => {
         }
 
         // Fallback: fetch from Drive API if DB had no size/mimeType
-        if (!fileSize || !mimeType) {
+        if (!fileSize || !mimeType || !fileName) {
             if (driveService) {
                 console.log(`[Stream] DB miss — fetching metadata from Drive API`);
                 const fileInfo = await driveService.getFileMetadata(fileId);
                 fileSize = fileInfo.size;
                 mimeType = fileInfo.mimeType;
+                fileName = fileInfo.name;
             } else {
                 const fileMetadata = await driveClient.files.get({
                     fileId: fileId,
-                    fields: 'size, mimeType'
+                    fields: 'name, size, mimeType'
                 });
+                fileName = fileMetadata.data.name;
                 fileSize = parseInt(fileMetadata.data.size);
                 mimeType = fileMetadata.data.mimeType;
             }
         }
 
         console.log(`[Stream] File metadata: Size=${fileSize}, Type=${mimeType}`);
+
+        if (isDsfTrack(fileName, mimeType)) {
+            if (!driveService) return res.status(503).send('DSF playback is starting up');
+            await streamDsf(req, res, (start, end, signal) =>
+                driveService.streamFile(fileId, 'bytes=' + start + '-' + end, { signal })
+            );
+            return;
+        }
 
         // MIME Type Normalization for Streaming
         if (mimeType === 'audio/x-m4a') mimeType = 'audio/mp4';
@@ -1078,7 +1113,7 @@ app.get('/api/stream/:fileId', async (req, res) => {
         }
     } catch (error) {
         console.error('[Stream] Fatal Error:', error.message);
-        if (!res.headersSent) res.status(500).send('Error streaming file');
+        if (!res.headersSent && !res.destroyed) res.status(500).send('Error streaming file');
     }
 });
 

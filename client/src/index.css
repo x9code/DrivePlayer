@@ -7,11 +7,81 @@
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Open Sans", "Helvetica Neue", sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    background-color: #050505;
+    background-color: var(--app-background, #1f1f1f);
     /* Prevent white flashes */
     color: white;
   }
 }
+
+:root {
+  --theme-color: 255, 82, 109;
+  --app-accent: rgb(var(--theme-color));
+  --app-ink: #f4f4f4;
+  --app-muted: #b2b2b2;
+  --app-border: #ffffff1a;
+  --app-sidebar: #232324;
+  --app-panel: #29292a;
+  --app-active: #2f2f30;
+  --app-chrome: #1f1f1ff2;
+  --app-glass: linear-gradient(155deg, #303031f5, #222223f0);
+}
+
+:root[data-amoled] {
+  --app-sidebar: #000;
+  --app-panel: #000;
+  --app-active: #191919;
+  --app-chrome: #000;
+  --app-glass: #000;
+  --player-glow-opacity: 0;
+}
+
+.library-base-layer { background: var(--app-background); }
+.mobile-settings-panel, .theme-panel { background: var(--app-panel); }
+:root[data-amoled] .library-ambient-layer,
+:root[data-amoled] .redesign-player-backdrop > * { display: none; }
+:root[data-amoled] .song-info-card { background: var(--app-panel); }
+
+.settings-switch {
+  display: flex;
+  align-items: center;
+  width: 48px;
+  height: 26px;
+  flex: none;
+  padding: 4px;
+  border-radius: 999px;
+  background: #444445;
+  transition: background-color 180ms ease;
+}
+.settings-switch > span {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: white;
+  transition: translate 180ms ease;
+}
+.settings-switch[aria-checked="true"] { background: var(--app-accent); }
+.settings-switch[aria-checked="true"] > span { translate: 22px 0; }
+.settings-switch:disabled { opacity: .45; }
+.settings-accent-picker {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  padding: 0;
+  border: 2px solid var(--app-border);
+  border-radius: 50%;
+  overflow: hidden;
+  appearance: none;
+  cursor: pointer;
+}
+.settings-accent-picker::-webkit-color-swatch-wrapper { padding: 0; }
+.settings-accent-picker::-webkit-color-swatch { border: 0; border-radius: 50%; }
+.settings-accent-picker::-moz-color-swatch { border: 0; border-radius: 50%; }
+.settings-switch:focus-visible, .settings-accent-picker:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+
+.desktop-home, .mobile-song-list[data-mobile-home="true"] {
+  animation: home-reveal 180ms ease-out;
+}
+@keyframes home-reveal { from { opacity: 0; } to { opacity: 1; } }
 
 .redesign-mini-track { min-width: 0; flex: 1; }
 
@@ -52,6 +122,115 @@
   mask-composite: intersect;
 }
 
+.song-info-card {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: clamp(10px, min(1.6vw, 2.4vh), 20px);
+  container: song-info / size;
+  background: linear-gradient(145deg, #16161673, #101010b8);
+  overflow-wrap: anywhere;
+}
+.song-info-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.song-info-header h3 { font-size: .82rem; font-weight: 650; color: #ffffffe6; }
+.song-info-close {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: #ffffff1a;
+  color: #fff;
+}
+.song-info-close:hover { background: #ffffff30; }
+.song-info-close:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.song-info-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 0;
+  gap: clamp(8px, 3cqi, 16px);
+  overflow-y: auto;
+}
+.song-info-body > * { flex: none; }
+.song-info-track { display: grid; gap: 3px; color: #ffffffcf; font-size: .82rem; line-height: 1.25; }
+.song-info-title { color: #fff; font-size: clamp(1rem, 5.9cqi, 1.4rem); font-weight: 700; line-height: 1.15; }
+.song-info-album { display: flex; align-items: baseline; gap: 7px; }
+.song-info-specs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px 12px;
+  padding: 7px 9px;
+  border: 1px solid #ffffff16;
+  border-radius: 11px;
+  background: #ffffff0b;
+  line-height: 1.2;
+}
+.song-info-specs dd { margin-top: 2px; font-size: .81rem; font-variant-numeric: tabular-nums; }
+.song-info-specs dt, .song-info-album dt, .song-info-file-heading { color: #ffffffb8; font-size: .69rem; }
+.song-info-file {
+  padding-top: 6px;
+  border-top: 1px solid #ffffff26;
+  color: #ffffffe0;
+  font-size: .75rem;
+  line-height: 1.25;
+}
+.song-info-file-heading { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 3px; }
+.song-info-file-heading > :last-child { font-variant-numeric: tabular-nums; }
+
+@container song-info (max-height: 255px) {
+  .song-info-header { margin-bottom: 2px; }
+  .song-info-close { width: 30px; height: 30px; }
+  .song-info-body { gap: 5px; }
+  .song-info-track { gap: 2px; }
+  .song-info-specs { gap: 4px 8px; padding: 4px 7px; }
+  .song-info-file { padding-top: 4px; }
+}
+
+@container song-info (max-height: 205px) {
+  .song-info-header { margin-bottom: 0; }
+  .song-info-body { gap: 4px; }
+  .song-info-track { gap: 1px; font-size: .76rem; }
+  .song-info-specs { gap: 3px 8px; padding-block: 3px; }
+  .song-info-specs > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
+  .song-info-specs dd { margin-top: 0; }
+  .song-info-file { padding-top: 3px; }
+  .song-info-file-heading { margin-bottom: 2px; }
+}
+
+@container song-info (min-width: 22rem) {
+  .song-info-track { gap: 5px; font-size: .95rem; }
+  .song-info-specs { gap: 12px 20px; padding: 12px 14px; }
+  .song-info-specs dd { font-size: .94rem; }
+  .song-info-file { padding-top: 10px; font-size: .8rem; }
+}
+
+@keyframes now-playing-cover-breathe {
+  0%, 100% { scale: 1; }
+  50% { scale: 1.006; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .redesign-now-art-motion[data-pulse] {
+    animation: now-playing-cover-breathe 3.6s ease-in-out infinite;
+    animation-play-state: paused;
+  }
+  .redesign-now-art-motion[data-pulse="playing"] { animation-play-state: running; }
+}
+
 /* 3D Flip Utilities */
 .perspective-1000 {
   perspective: 1000px;
@@ -86,7 +265,8 @@
 
 /* Glass Panel (Dropdowns) - High Opacity for readability */
 .glass-panel {
-  @apply bg-zinc-900/95 border border-white/10;
+  @apply border border-white/10;
+  background: var(--app-panel);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
@@ -99,7 +279,7 @@
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
     box-shadow: none !important;
-    background: rgba(18, 18, 18, 0.92) !important;
+    background: var(--app-chrome);
   }
 
   /* Keep the full-screen desktop ambient effects off smaller devices. */

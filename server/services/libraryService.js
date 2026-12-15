@@ -97,6 +97,14 @@ class LibraryService {
         return rowCount;
     }
 
+    async renamePlaylist(username, playlistId, name) {
+        const { rows } = await pool.query(
+            'UPDATE playlists SET name = $3 WHERE username = $1 AND id = $2 RETURNING id, name',
+            [username, playlistId, name],
+        );
+        return rows[0] || null;
+    }
+
     async deletePlaylist(username, playlistId) {
         const sql = `DELETE FROM playlists WHERE id = $1 AND username = $2`;
         const { rowCount } = await pool.query(sql, [playlistId, username]);
@@ -114,6 +122,19 @@ class LibraryService {
     }
 
     // Play Counts Methods
+    async getRecentTracks(username) {
+        const { rows } = await pool.query(`
+            SELECT f.*, pc.last_played AS "lastPlayed"
+            FROM user_play_counts pc
+            JOIN files f ON f.id = pc.file_id
+            WHERE pc.username = $1 AND f.is_trashed = 0
+            AND f.mimeType IS DISTINCT FROM 'application/vnd.google-apps.folder'
+            ORDER BY pc.last_played DESC NULLS LAST, f.id
+            LIMIT 100
+        `, [username]);
+        return this._normalizeRows(rows);
+    }
+
     async getPlayCounts(username) {
         const sql = `SELECT file_id, count FROM user_play_counts WHERE username = $1`;
         const { rows } = await pool.query(sql, [username]);
@@ -163,9 +184,10 @@ class LibraryService {
                 JOIN descendants d ON f.parent = d.id
                 WHERE f.mimeType = 'application/vnd.google-apps.folder' AND f.is_trashed = 0
             )
-            SELECT * FROM files 
-            WHERE (parent = $2 OR parent IN (SELECT id FROM descendants)) 
-            AND is_trashed = 0
+            SELECT f.*, m.metadata->>'track' AS track, m.metadata->>'disc' AS disc
+            FROM files f LEFT JOIN metadata_cache m ON m.file_id = f.id
+            WHERE (f.parent = $2 OR f.parent IN (SELECT id FROM descendants))
+            AND f.is_trashed = 0
         `;
         const { rows } = await pool.query(sql, [folderId, folderId]);
         return this._normalizeRows(rows);

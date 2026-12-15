@@ -5,8 +5,7 @@
   min-height: 100dvh;
   padding: max(36px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
     max(36px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
-  background: radial-gradient(ellipse at 22% 0%, #2b202f 0%, transparent 49%),
-    radial-gradient(ellipse at 85% 90%, #1d243e 0%, transparent 55%), #14151e;
+  background: var(--app-background);
   color: #f6f6fa;
 }
 
@@ -44,7 +43,7 @@
   padding: clamp(23px, 3.5vw, 42px);
   border: 1px solid #dce4ff28;
   border-radius: 26px;
-  background: radial-gradient(ellipse at top right, #51314440, transparent 64%), linear-gradient(145deg, #262736, #1d1f2a);
+  background: var(--app-panel);
   box-shadow: 0 22px 64px #090a128c, inset 0 1px 0 #ffffff12;
 }
 .auth-panel-content { animation: auth-panel-enter 260ms cubic-bezier(.22, 1, .36, 1) both; }

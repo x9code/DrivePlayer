@@ -62,7 +62,7 @@ const AddToPlaylistModal = ({ song, onClose, onPlaylistUpdate, playlists = [] })
     return (
         <div className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
             <motion.div
-                className="w-full max-w-sm bg-zinc-900 border border-white/10 rounded-2xl p-6 shadow-2xl relative overflow-hidden"
+                className="theme-panel w-full max-w-sm border border-white/10 rounded-2xl p-6 shadow-2xl relative overflow-hidden"
                 initial={{ opacity: 0, scale: 0.9, y: 16 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.9, y: 16 }}

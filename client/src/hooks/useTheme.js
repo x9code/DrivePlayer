@@ -1,20 +1,21 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useLayoutEffect } from 'react';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
+const DEFAULT_ACCENT = '#ff526d';
 
 export function useTheme() {
+    const [amoled, setAmoled] = useState(() => localStorage.getItem('driveplayer_amoled') === 'true');
     const [defaultColor, setDefaultColor] = useState(() => {
-        return localStorage.getItem('driveplayer_default_color') || '#e085e0'; // Default Pink-Lavender hex
+        const saved = localStorage.getItem('driveplayer_default_color');
+        const oldFactoryAccent = saved === '#e085e0' && !localStorage.getItem('driveplayer_accent_palette');
+        return !saved || oldFactoryAccent ? DEFAULT_ACCENT : saved;
     });
 
     const hexToRgbStr = (hex) => {
-        if (!hex) return '224, 133, 224';
-        let h = hex.replace('#', '');
-        if (h.length === 3) h = h.split('').map(x => x + x).join('');
-        const r = parseInt(h.substring(0, 2), 16) || 224;
-        const g = parseInt(h.substring(2, 4), 16) || 133;
-        const b = parseInt(h.substring(4, 6), 16) || 224;
-        return `${r}, ${g}, ${b}`;
+        const validHex = /^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(hex) ? hex : DEFAULT_ACCENT;
+        const h = validHex.slice(1);
+        const channels = h.length === 3 ? [...h].map(value => value.repeat(2)) : h.match(/../g);
+        return channels.map(value => parseInt(value, 16)).join(', ');
     };
 
     const [themeColor, setThemeColor] = useState(hexToRgbStr(defaultColor));
@@ -26,6 +27,13 @@ export function useTheme() {
         return stored !== null ? stored === 'true' : true; // Default to true
     });
 
+    useLayoutEffect(() => {
+        document.documentElement.toggleAttribute('data-amoled', amoled);
+        const themeMeta = document.querySelector('meta[name="theme-color"]');
+        if (themeMeta) themeMeta.content = amoled ? '#000000' : '#1f1f1f';
+        localStorage.setItem('driveplayer_amoled', amoled);
+    }, [amoled]);
+
     useEffect(() => {
         localStorage.setItem('driveplayer_gradient', gradientEnabled);
     }, [gradientEnabled]);
@@ -36,14 +44,10 @@ export function useTheme() {
 
     useEffect(() => {
         localStorage.setItem('driveplayer_default_color', defaultColor);
-        // If we want the app color to immediately reflect the change while NO song is playing or when overriding
+        localStorage.setItem('driveplayer_accent_palette', 'charcoal');
         document.documentElement.style.setProperty('--theme-color', hexToRgbStr(defaultColor));
         setThemeColor(hexToRgbStr(defaultColor));
     }, [defaultColor]);
-
-    useEffect(() => {
-        document.documentElement.style.setProperty('--theme-color', themeColor);
-    }, [themeColor]);
 
     const forceBrightColor = (r, g, b) => {
         r /= 255; g /= 255; b /= 255;
@@ -149,5 +153,5 @@ export function useTheme() {
         };
     };
 
-    return { themeColor, gradientEnabled, setGradientEnabled, extractColor, defaultColor, setDefaultColor, useAlbumColor, setUseAlbumColor };
+    return { amoled, setAmoled, themeColor, gradientEnabled, setGradientEnabled, extractColor, defaultColor, setDefaultColor, useAlbumColor, setUseAlbumColor };
 }

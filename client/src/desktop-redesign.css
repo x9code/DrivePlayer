@@ -1,25 +1,23 @@
 @media (min-width: 768px) {
   .driveplayer-shell {
-    --desktop-background: #171922;
-    --desktop-rail: #1d202a;
-    --desktop-panel: #222632;
-    --desktop-border: #e0e7ff1a;
-    --desktop-ink: #f6f6fa;
-    --desktop-muted: #aaaebe;
-    --desktop-accent: #ff617d;
+    --desktop-rail: var(--app-sidebar);
+    --desktop-panel: var(--app-panel);
+    --desktop-border: var(--app-border);
+    --desktop-ink: var(--app-ink);
+    --desktop-muted: var(--app-muted);
+    --desktop-accent: var(--app-accent);
     --desktop-gutter: clamp(22px, 3vw, 52px);
     --desktop-sidebar-width: 256px;
   }
   .driveplayer-shell[data-sidebar-compact="true"] { --desktop-sidebar-width: 80px; }
 
-  .driveplayer-shell .library-base-layer { background: var(--desktop-background); }
   .driveplayer-shell .library-ambient-layer.opacity-100 { opacity: .68; }
   .driveplayer-shell .library-topbar {
     left: var(--desktop-sidebar-width);
     height: 64px;
     gap: clamp(8px, 1.4vw, 24px);
     padding-inline: var(--desktop-gutter);
-    background: #171922d9 !important;
+    background: var(--app-chrome) !important;
     border-width: 0 0 1px;
     border-color: var(--desktop-border);
     box-shadow: none !important;
@@ -37,7 +35,7 @@
   .driveplayer-shell .library-topbar input::placeholder { color: var(--desktop-muted); }
   .driveplayer-shell .library-topbar input::-webkit-search-cancel-button { display: none; }
   .driveplayer-shell .library-topbar-actions { margin-left: auto; }
-  .driveplayer-shell .library-viewport { padding-top: 64px; padding-left: var(--desktop-sidebar-width); scrollbar-color: #616678 #171922; }
+  .driveplayer-shell .library-viewport { padding-top: 64px; padding-left: var(--desktop-sidebar-width); scrollbar-color: #777 var(--app-background); }
 
   .desktop-sidebar {
     width: var(--desktop-sidebar-width);
@@ -72,7 +70,7 @@
   .desktop-nav-item:hover { color: var(--desktop-ink); background: #e0e7ff0a; }
   .desktop-nav-item[aria-current="page"] {
     color: var(--desktop-ink);
-    background: #eff0ff11;
+    background: var(--app-active);
     box-shadow: inset 2px 0 var(--desktop-accent);
   }
   .desktop-nav-item[aria-current="page"] svg { color: var(--desktop-accent); }
@@ -84,6 +82,7 @@
   }
 
   .desktop-home { display: grid; gap: 32px; padding: 34px var(--desktop-gutter) 24px; min-width: 0; }
+  .desktop-home-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .desktop-home h1 {
     color: var(--desktop-ink);
     font-size: clamp(2rem, 3.7vw, 3.3rem);
@@ -109,15 +108,13 @@
     background: var(--desktop-panel);
     color: var(--desktop-ink);
   }
-  .desktop-icon-button:hover:not(:disabled) { background: #3a4051; }
+  .desktop-icon-button:hover:not(:disabled) { background: var(--app-active); }
   .desktop-icon-button:disabled { opacity: .35; }
   .desktop-rail-scroll {
     min-width: 0;
     overflow-x: auto;
     overflow-anchor: none;
     overscroll-behavior-inline: contain;
-    scrollbar-width: thin;
-    scrollbar-color: #656c80 transparent;
   }
   .desktop-recent-grid, .desktop-cover-grid { display: grid; width: max-content; min-width: 100%; grid-auto-flow: column; justify-content: start; }
   .desktop-recent-grid { grid-auto-columns: clamp(210px, 24vw, 328px); grid-template-rows: repeat(3, 61px); gap: 7px 16px; padding-bottom: 6px; }
@@ -152,19 +149,20 @@
   .desktop-recent-empty { display: flex; gap: 12px; align-items: center; min-height: 65px; padding: 12px 16px; border: 1px dashed var(--desktop-border); border-radius: 12px; color: var(--desktop-muted); font-size: .88rem; }
 
   .desktop-cover-grid { grid-auto-columns: clamp(148px, 15.5vw, 222px); gap: 15px; padding: 3px 3px 9px; }
-  .desktop-folder-card { position: relative; min-width: 0; }
+  .desktop-drive-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 222px)); gap: 18px; padding-block: 8px; }
+  .desktop-collection-card { position: relative; min-width: 0; }
   .desktop-cover-card { width: 100%; min-width: 0; display: block; padding: 0 0 3px; text-align: left; border-radius: 14px; }
   .desktop-cover-art { width: 100%; aspect-ratio: 1; margin-bottom: 9px; overflow: hidden; border: 1px solid var(--desktop-border); border-radius: 14px; }
-  .desktop-folder-art, .desktop-album-art { position: relative; display: grid; place-items: center; background: linear-gradient(145deg,#2f3447,#202431); color: var(--desktop-muted); }
+  .desktop-folder-art, .desktop-album-art { position: relative; display: grid; place-items: center; background: var(--desktop-panel); color: var(--desktop-muted); }
   .desktop-art-tiles { position: absolute; inset: 0; display: grid; }
   .desktop-art-tiles[data-collage="true"] { grid-template-columns: repeat(2, minmax(0,1fr)); grid-template-rows: repeat(2, minmax(0,1fr)); }
   .desktop-art-tiles img { display: block; width: 100%; height: 100%; min-height: 0; object-fit: cover; }
-  .desktop-folder-actions { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; opacity: 0; transition: opacity 160ms; }
-  .desktop-folder-card:hover .desktop-folder-actions, .desktop-folder-card:focus-within .desktop-folder-actions { opacity: 1; }
-  .desktop-folder-actions .desktop-icon-button { background: #151823de; }
+  .desktop-collection-play { position: absolute; top: 8px; right: 8px; border-radius: 50%; background: var(--app-panel); }
+  .desktop-folder-actions { position: absolute; top: 8px; left: 8px; display: flex; gap: 4px; opacity: 0; transition: opacity 160ms; }
+  .desktop-collection-card:hover .desktop-folder-actions, .desktop-collection-card:focus-within .desktop-folder-actions { opacity: 1; }
+  .desktop-folder-actions .desktop-icon-button { background: var(--app-panel); }
   .desktop-cover-upload { cursor: pointer; }
-  .desktop-home :is(button, label):focus-visible, .desktop-cover-upload:focus-within { outline: 2px solid var(--desktop-accent); outline-offset: -2px; }
-  .desktop-home .mobile-song-list { max-width: none; padding: 0; }
+  :is(.desktop-home, .desktop-drive-grid) :is(button, label):focus-visible, .desktop-cover-upload:focus-within { outline: 2px solid var(--desktop-accent); outline-offset: -2px; }
   .driveplayer-shell .mobile-track-row[data-artwork="true"] .mobile-track-index {
     position: relative;
     width: 43px;
@@ -184,19 +182,19 @@
   .driveplayer-shell .redesign-player[data-expanded="false"] {
     left: calc(var(--desktop-sidebar-width) + 14px);
     right: 14px;
-    width: min(920px, calc(100% - var(--desktop-sidebar-width) - 28px));
+    width: min(700px, 58vw, calc(100% - var(--desktop-sidebar-width) - 28px));
     height: 73px;
     bottom: 16px;
     border-radius: 23px;
     border-color: #dce4ff36;
-    background: radial-gradient(ellipse at 23% 0%, rgba(var(--player-tint), .40), transparent 75%),
-      linear-gradient(150deg, #2c303ddb, #1b1e29ec);
-    box-shadow: 0 12px 36px #080a13a0, inset 0 1px 0 #fff1 !important;
+    background: radial-gradient(ellipse at 23% 0%, rgba(var(--player-tint), var(--player-glow-opacity, .40)), transparent 75%),
+      var(--app-glass);
+    box-shadow: 0 12px 36px #0009, inset 0 1px 0 #fff1 !important;
     transform: none;
   }
-  .driveplayer-shell .redesign-mini { --mini-seek-accent: var(--desktop-accent); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: clamp(7px, 1.7vw, 24px); padding: 6px clamp(7px, 1.2vw, 19px); }
+  .driveplayer-shell .redesign-mini { --mini-seek-accent: var(--desktop-accent); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: clamp(8px, 1.25vw, 14px); padding: 6px clamp(8px, 1vw, 14px); }
   .driveplayer-shell .redesign-player-backdrop {
-    background: radial-gradient(ellipse at 18% 15%, rgba(var(--player-tint), .52), transparent 78%), #100f16;
+    background: radial-gradient(ellipse at 18% 15%, rgba(var(--player-tint), var(--player-glow-opacity, .52)), transparent 78%), var(--app-background);
   }
   .driveplayer-shell .redesign-mini-summary { position: relative; grid-column: 2; grid-row: 1; min-height: 48px; }
   .driveplayer-shell .redesign-mini-open { position: absolute; z-index: 2; inset: 0; border-radius: 10px; }

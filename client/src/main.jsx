@@ -12,15 +12,6 @@ function keepServerAlive() {
 keepServerAlive();
 setInterval(keepServerAlive, 10 * 60 * 1000);
 
-// --- Hide initial loader when React mounts ---
-function hideInitialLoader() {
-  const loader = document.getElementById('initial-loader');
-  if (loader) {
-    loader.classList.add('hidden');
-    setTimeout(() => loader.remove(), 400);
-  }
-}
-
 class ErrorBoundary extends Component {
   constructor(props) {
     super(props);
@@ -34,12 +25,10 @@ class ErrorBoundary extends Component {
   componentDidCatch(error, errorInfo) {
     console.error("Uncaught error:", error, errorInfo);
     this.setState({ errorInfo });
-    hideInitialLoader();
   }
 
   render() {
     if (this.state.hasError) {
-      hideInitialLoader();
       return (
         <div style={{ padding: '2rem', color: '#ff5555', background: '#121212', height: '100vh', overflow: 'auto', fontFamily: 'monospace' }}>
           <h1 style={{ fontSize: '1.5rem', marginBottom: '1rem', borderBottom: '1px solid #333', paddingBottom: '0.5rem' }}>Application Crashed</h1>
@@ -70,7 +59,4 @@ root.render(
     </ErrorBoundary>
   </StrictMode>,
 );
-
-// Hide loader after React renders
-hideInitialLoader();
 

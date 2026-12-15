@@ -4,7 +4,8 @@
  * Implements fallback chain, sanitization, and caching
  */
 
-const { parseStream } = require('music-metadata');
+const { parseBuffer, parseStream } = require('music-metadata');
+const { isDsfTrack, readDsfBytes, readDsfHeader } = require('./dsfPlayback');
 const fs = require('fs');
 const path = require('path');
 const {
@@ -15,6 +16,15 @@ const {
     normalizeMimeType
 } = require('../utils/sanitizer');
 
+const DSF_METADATA_VERSION = 1;
+const ID3_HEADER_BYTES = 10;
+const MAX_DSF_TAG_BYTES = 32 * 1024 * 1024;
+
+function isCurrentMetadata(metadata) {
+    return metadata && (!isDsfTrack(metadata.filename || metadata.title, metadata.mimeType)
+        || metadata.dsfMetadataVersion === DSF_METADATA_VERSION);
+}
+
 class MetadataService {
     constructor(driveService, cacheService, cacheDir, libraryService) {
         this.driveService = driveService;
@@ -23,6 +33,7 @@ class MetadataService {
         this.libraryService = libraryService;
 
         this.persistentCache = {};
+        this.pendingMetadata = new Map();
         this.folderCovers = {};
         this.manualCovers = new Set();
         this.manualCoversDir = path.join(__dirname, '..', 'custom_covers');
@@ -246,16 +257,31 @@ class MetadataService {
     async getOrParseMetadata(fileId, force = false, includeTempo = false) {
         // 1. Check Persistent Cache (Fastest, survives restart)
         const persistent = this.persistentCache[fileId];
-        if (!force && persistent && (!includeTempo || Object.hasOwn(persistent, 'bpm'))) {
+        if (!force && isCurrentMetadata(persistent) && (!includeTempo || Object.hasOwn(persistent, 'bpm'))) {
             return persistent;
         }
 
         // 2. Check Memory Cache (Legacy)
         if (!force && this.cacheService.has(fileId)) {
             const cached = this.cacheService.get(fileId);
-            if (!includeTempo || Object.hasOwn(cached, 'bpm')) return cached;
+            if (isCurrentMetadata(cached) && (!includeTempo || Object.hasOwn(cached, 'bpm'))) {
+                this.persistentCache[fileId] = cached;
+                return cached;
+            }
         }
 
+        const pending = this.pendingMetadata.get(fileId);
+        if (pending) return pending;
+        const request = this.refreshMetadata(fileId, force);
+        this.pendingMetadata.set(fileId, request);
+        try {
+            return await request;
+        } finally {
+            this.pendingMetadata.delete(fileId);
+        }
+    }
+
+    async refreshMetadata(fileId, force) {
         if (force) {
             console.log(`[Metadata] Force refreshing metadata for ${fileId}`);
         } else {
@@ -301,27 +327,29 @@ class MetadataService {
 
         // Prevent Drive API 403 errors by explicitly skipping Google Workspace 
         // documents and folders (they cannot be downloaded via ?alt=media)
-        if (mimeType === 'application/vnd.google-apps.folder' || mimeType.startsWith('application/vnd.google-apps')) {
+        if (mimeType?.startsWith('application/vnd.google-apps')) {
             console.log(`[Metadata] Skipping metadata download for Google Drive native file/folder: ${name}`);
             return this.applyFilenameFallbacks(name, mimeType, size);
         }
 
         try {
-            // Optimized Download: Header + Footer only (~68KB total)
-            const { stream, size: downloadedSize } = await this.driveService.downloadOptimizedMetadata(fileId, size);
-            console.log(`[Metadata] Downloaded ${downloadedSize} bytes for parsing`);
-
-            // Parse using music-metadata
-            const normalized = normalizeMimeType(mimeType);
-            const parsed = await parseStream(stream, { mimeType: normalized }, {
-                skipPostHeaders: true,
-                skipCovers: false // We still want artwork if in header
-            });
+            const dsf = isDsfTrack(name, mimeType);
+            let parsed;
+            if (dsf) {
+                parsed = await this.parseDsfMetadata(fileId, size);
+            } else {
+                const { stream } = await this.driveService.downloadOptimizedMetadata(fileId, size);
+                parsed = await parseStream(stream, { mimeType: normalizeMimeType(mimeType) }, {
+                    skipPostHeaders: true,
+                    skipCovers: false
+                });
+            }
 
             console.log(`[Metadata] Parse complete. Has picture:`, !!parsed.common?.picture?.[0]);
 
             // Extract and sanitize metadata
             const metadata = this.extractMetadata(parsed, name, mimeType, size);
+            if (dsf) metadata.dsfMetadataVersion = DSF_METADATA_VERSION;
 
             // Extract Artwork (only if found in the small chunk)
             const picture = parsed.common?.picture?.[0];
@@ -347,6 +375,41 @@ class MetadataService {
 
             console.error(`[Metadata] Parse error for ${fileId}:`, error.message);
             return this.applyFilenameFallbacks(name, mimeType, size);
+        }
+    }
+
+    async parseDsfMetadata(fileId, fileSize) {
+        const signal = AbortSignal.timeout(22000);
+        const openRange = (start, end, abortSignal) =>
+            this.driveService.streamFile(fileId, `bytes=${start}-${end}`, { signal: abortSignal });
+        const { header, metadataOffset, audioEnd, sampleCount, dsdRate, layout } = await readDsfHeader(openRange, signal);
+        const format = {
+            codec: 'DSD',
+            duration: sampleCount / dsdRate,
+            sampleRate: dsdRate,
+            bitsPerSample: 1,
+            bitrate: dsdRate * layout.channels,
+        };
+        if (!Number.isSafeInteger(metadataOffset) || metadataOffset < audioEnd
+            || metadataOffset + ID3_HEADER_BYTES > fileSize) return { format };
+
+        const tagHeader = await readDsfBytes(openRange, metadataOffset, metadataOffset + ID3_HEADER_BYTES - 1, signal);
+        if (tagHeader.toString('ascii', 0, 3) !== 'ID3' || tagHeader.subarray(6).some(byte => byte > 127)) return { format };
+        const tagSize = tagHeader.subarray(6).reduce((size, byte) => size * 128 + byte, 0);
+        const bodyStart = metadataOffset + ID3_HEADER_BYTES;
+        if (tagSize === 0 || tagSize > MAX_DSF_TAG_BYTES || bodyStart + tagSize > fileSize) return { format };
+        const body = await readDsfBytes(openRange, bodyStart, bodyStart + tagSize - 1, signal);
+
+        // Give the parser a compact view of the DSF header and tag at its new offset.
+        // The audio blocks never need to be downloaded for metadata.
+        header.writeBigUInt64LE(BigInt(header.length + ID3_HEADER_BYTES + tagSize), 12);
+        header.writeBigUInt64LE(BigInt(header.length), 20);
+        try {
+            const { common } = await parseBuffer(Buffer.concat([header, tagHeader, body]), { mimeType: 'audio/dsf' });
+            return { common, format };
+        } catch (error) {
+            console.warn(`[Metadata] Invalid DSF tag for ${fileId}:`, error.message);
+            return { format };
         }
     }
 
@@ -394,7 +457,7 @@ class MetadataService {
                 this.scanStatus.current = globalIndex + 1;
 
                 // Skip if already has good metadata (heuristic) UNLESS forced
-                if (!force && this.persistentCache[file.id]) {
+                if (!force && isCurrentMetadata(this.persistentCache[file.id])) {
                     // Already cached
                     // [NEW] Ensure DB is synced even if cached (Critical for consistency)
                     if (this.libraryService) {
@@ -506,6 +569,7 @@ class MetadataService {
         const year = common.year || (common.date ? String(common.date).substring(0, 4) : null);
         const genre = common.genre && common.genre.length > 0 ? common.genre.join(', ') : null;
         const track = common.track && common.track.no ? common.track.no : null;
+        const disc = common.disk?.no || null;
 
         const duration = sanitizeDuration(format.duration || 0);
         const bpm = Number(common.bpm);
@@ -520,6 +584,7 @@ class MetadataService {
             year,
             genre,
             track,
+            disc,
             duration,
             bpm: bpm >= 35 && bpm <= 300 ? bpm : null,
             artwork: hasArtwork,
@@ -654,9 +719,11 @@ class MetadataService {
                 return enriched;
             }
 
-            const cached = this.persistentCache[file.id];
+            const dsf = isDsfTrack(enriched.name, enriched.mimeType);
+            const persistent = this.persistentCache[file.id];
+            const cached = dsf && !isCurrentMetadata(persistent) ? this.cacheService.get(file.id) : persistent;
 
-            if (cached) {
+            if (isCurrentMetadata(cached)) {
                 // Merge cached metadata
                 enriched = {
                     ...enriched,
@@ -673,7 +740,7 @@ class MetadataService {
             if (!enriched.artist || enriched.artist === 'Unknown Artist') {
                 enriched.artist = parseArtistFromFilename(enriched.name) || 'Unknown Artist';
             }
-            if (!enriched.title || enriched.title === 'Unknown Title') {
+            if (!enriched.title || enriched.title === 'Unknown Title' || (dsf && /\.dsf$/i.test(enriched.title))) {
                 enriched.title = parseFilename(enriched.name) || 'Unknown Title';
             }
             if (!enriched.album) {

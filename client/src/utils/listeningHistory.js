@@ -75,22 +75,6 @@ export async function readListeningHistory(account) {
     });
 }
 
-export function recentlyPlayed(history, limit = 8) {
-    const tracks = new Map();
-    for (const entry of history) {
-        const previous = tracks.get(entry.trackId);
-        if (previous && previous.lastPlayed >= entry.lastPlayed) continue;
-        tracks.set(entry.trackId, {
-            id: entry.trackId,
-            name: entry.title || previous?.name || 'Unknown title',
-            title: entry.title || previous?.title,
-            artist: entry.artist || previous?.artist,
-            lastPlayed: entry.lastPlayed,
-        });
-    }
-    return Array.from(tracks.values()).sort((a, b) => b.lastPlayed - a.lastPlayed).slice(0, limit);
-}
-
 export function summarizeListening(history, days, now = new Date()) {
     const cutoff = new Date(now);
     if (days) cutoff.setDate(cutoff.getDate() - days + 1);

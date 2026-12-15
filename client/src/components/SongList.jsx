@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { IoPlay, IoArrowBack, IoTimeOutline, IoFilterOutline, IoPencil, IoChevronDown, IoChevronUp, IoHeart, IoHeartOutline, IoAddCircleOutline, IoCloudDownloadOutline, IoEllipsisVertical, IoFolderOpen, IoTrashOutline, IoMusicalNote } from 'react-icons/io5';
 import axios from 'axios';
+import DriveFolderGrid from './DriveFolderGrid';
 
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -23,7 +24,7 @@ const formatDuration = (seconds) => {
     return `${min}:${sec < 10 ? '0' : ''}${sec}`;
 };
 
-const FolderCard = React.memo(({ folder, onFolderClick, onFolderPlay, uploading, customCoverUrl, coverSongIds = [], defaultCover, handleCoverUpload, featured }) => {
+const FolderCard = React.memo(({ folder, onFolderClick, onFolderPlay, uploading, customCoverUrl, coverSongIds = [], defaultCover, handleCoverUpload }) => {
     const [coverIndex, setCoverIndex] = useState(0);
     const [imgSrc, setImgSrc] = useState(null);
     const [showMenu, setShowMenu] = useState(false);
@@ -92,13 +93,12 @@ const FolderCard = React.memo(({ folder, onFolderClick, onFolderPlay, uploading,
     return (
         <div
             onClick={() => onFolderClick(folder.id)}
-            className={`mobile-folder-card group bg-white/5 backdrop-blur-2xl border border-white/10 hover:bg-white/10 hover:border-white/20 transition-all duration-500 p-3 rounded-[2rem] cursor-pointer flex flex-col gap-3 shadow-2xl hover:shadow-[0_20px_40px_rgba(0,0,0,0.5)] hover:-translate-y-1 relative ${featured ? 'mobile-folder-featured' : ''}`}
+            className="mobile-folder-card group bg-white/5 backdrop-blur-2xl border border-white/10 hover:bg-white/10 hover:border-white/20 transition-all duration-500 p-3 rounded-[2rem] cursor-pointer flex flex-col gap-3 shadow-2xl hover:shadow-[0_20px_40px_rgba(0,0,0,0.5)] hover:-translate-y-1 relative"
         >
             <div className="mobile-folder-art relative w-full aspect-square rounded-2xl shadow-lg flex items-center justify-center overflow-hidden bg-zinc-800/50">
                 {imgSrc ? (
                     <img
                         src={imgSrc}
-                        loading={featured ? 'lazy' : undefined}
                         onError={handleImageError}
                         alt={folder.name}
                         className={`w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-110 ${uploading === folder.id ? 'opacity-50 blur-sm' : ''} will-change-transform`}
@@ -145,14 +145,14 @@ const FolderCard = React.memo(({ folder, onFolderClick, onFolderPlay, uploading,
                 )}
 
                 {/* Play Button (Bottom-Right) — Compact */}
-                <div className="mobile-folder-play absolute right-3 bottom-3 translate-y-4 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-500 ease-out z-10">
-                    <button type="button" aria-label={`Shuffle ${folder.name}`}
+                <div className="mobile-folder-play absolute right-3 bottom-3 translate-y-4 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:translate-y-0 group-focus-within:opacity-100 transition-all duration-500 ease-out z-10">
+                    <button type="button" aria-label={`Play folder ${folder.name}`}
                         onClick={(e) => {
                             e.stopPropagation();
                             onFolderPlay(folder.id);
                         }}
                         className="bg-white/90 rounded-full p-2.5 text-black shadow-xl hover:scale-105 transition-transform hover:bg-white"
-                        title="Play Folder (Shuffle)"
+                        title="Play folder"
                     >
                         <IoPlay size={16} className="pl-0.5" />
                     </button>
@@ -277,12 +277,14 @@ const FolderRow = React.memo(({ folder, onFolderClick, onFolderPlay, uploading, 
                     </div>
                 )}
                 {/* Play Button Overlay */}
-                <div
+                <button
+                    type="button"
+                    aria-label={`Play folder ${folder.name}`}
                     onClick={(e) => { e.stopPropagation(); onFolderPlay(folder.id); }}
-                    className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity"
+                    className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
                 >
                     <IoPlay size={16} className="text-white" />
-                </div>
+                </button>
             </div>
 
             {/* Name */}
@@ -515,15 +517,23 @@ const SongRow = React.memo(({ file, index, isCurrent, onPlay, cleanTitle, isLike
 
 import PlaylistCover from './PlaylistCover';
 
-const PlaylistHeader = ({ playlist, onRename, onCoverUpload, uploading, refreshTrigger }) => {
-    const [isEditingName, setIsEditingName] = useState(false);
-    const [name, setName] = useState(playlist.name);
+const PlaylistHeader = ({ playlist, onPlay, onRename, onCoverUpload, uploading, refreshTrigger }) => {
+    const [draft, setDraft] = useState(null);
+    const [saving, setSaving] = useState(false);
+    const [renameError, setRenameError] = useState('');
 
-    const handleNameSubmit = () => {
-        if (name.trim() && name !== playlist.name) {
-            onRename(playlist.id, name);
+    const handleNameSubmit = async () => {
+        const name = draft?.trim();
+        setDraft(null);
+        if (!name || name === playlist.name) return;
+        setSaving(true);
+        try {
+            await onRename(playlist.id, name);
+        } catch (error) {
+            setRenameError(error.response?.data?.error || 'Could not rename playlist.');
+        } finally {
+            setSaving(false);
         }
-        setIsEditingName(false);
     };
 
     return (
@@ -561,28 +571,40 @@ const PlaylistHeader = ({ playlist, onRename, onCoverUpload, uploading, refreshT
             <div className="flex flex-col gap-4 w-full min-w-0">
                 <span className="text-xs font-bold uppercase tracking-wider text-white/80">Playlist</span>
 
-                {isEditingName ? (
+                {draft !== null ? (
                     <input
                         autoFocus
                         type="text"
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
+                        aria-label="Playlist name"
+                        value={draft}
+                        onChange={(e) => setDraft(e.target.value)}
                         onBlur={handleNameSubmit}
-                        onKeyDown={(e) => e.key === 'Enter' && handleNameSubmit()}
+                        onKeyDown={e => {
+                            if (e.key === 'Enter') e.currentTarget.blur();
+                            if (e.key === 'Escape') setDraft(null);
+                        }}
                         className="text-4xl md:text-6xl font-black bg-transparent border-b border-white/20 focus:border-white focus:outline-none text-white w-full"
                     />
                 ) : (
-                    <h1
-                        onClick={() => setIsEditingName(true)}
-                        className="text-4xl md:text-6xl font-black text-white tracking-tight cursor-pointer hover:underline decoration-4 decoration-white/20 truncate pb-2"
-                        title="Click to Rename"
-                    >
-                        {playlist.name}
+                    <h1 className="text-4xl md:text-6xl font-black text-white tracking-tight truncate pb-2">
+                        <button type="button" title="Rename playlist" disabled={saving}
+                            className="w-full truncate text-left hover:underline decoration-4 decoration-white/20 disabled:opacity-70"
+                            onClick={() => {
+                                setRenameError('');
+                                setDraft(playlist.name);
+                            }}>
+                            {playlist.name}
+                        </button>
                     </h1>
                 )}
+                {renameError && <p role="alert" className="text-sm text-red-400">{renameError}</p>}
 
                 <div className="flex items-center gap-2 text-sm text-zinc-400 font-medium">
                     <span>{playlist.songs?.length || 0} songs</span>
+                    {onPlay && playlist.songs?.length > 0 && (
+                        <button type="button" className="glass-button rounded-full px-3 py-1.5 text-white"
+                            onClick={() => onPlay(playlist.songs)}>Play all</button>
+                    )}
                 </div>
             </div>
         </div>
@@ -592,12 +614,12 @@ const PlaylistHeader = ({ playlist, onRename, onCoverUpload, uploading, refreshT
 const SongList = ({
     files, currentSong, onPlay, onFolderClick, onFolderPlay, loading,
     cleanTitle, likedSongs = [], toggleLike, onAddPlaylist,
-    activePlaylist, onRenamePlaylist, playCounts = {}, trackHeadingAction,
-    viewMode = 'grid', onCoverUpload, uploadingFolderId, refreshTrigger, mobileHome = false, recentTracks = [], onPlayRecent, emptyMessage, showTrackArtwork = false
+    activePlaylist, onPlayPlaylist, onRenamePlaylist, playCounts = {}, trackHeadingAction,
+    viewMode = 'grid', onCoverUpload, uploadingFolderId, refreshTrigger, mobileHome = false, desktopDriveFolders = false,
+    recentTracks = [], onPlayRecent, onViewHistory, emptyMessage, showTrackArtwork = false
 }) => {
-    const folders = files.filter(f => f.mimeType === 'application/vnd.google-apps.folder');
+    const folders = mobileHome ? [] : files.filter(f => f.mimeType === 'application/vnd.google-apps.folder');
     const songs = files.filter(f => f.mimeType !== 'application/vnd.google-apps.folder');
-    const showShelf = mobileHome && viewMode === 'grid';
 
     return (
         <div data-mobile-home={mobileHome} className="mobile-song-list w-full max-w-7xl mx-auto pb-40 pt-4 px-5 md:px-10">
@@ -605,7 +627,9 @@ const SongList = ({
             {/* Playlist Header (Only if activePlaylist is present) */}
             {activePlaylist && (
                 <PlaylistHeader
+                    key={activePlaylist.id}
                     playlist={activePlaylist}
+                    onPlay={onPlayPlaylist}
                     onRename={onRenamePlaylist}
                     onCoverUpload={onCoverUpload}
                     uploading={uploadingFolderId === activePlaylist.id}
@@ -613,28 +637,29 @@ const SongList = ({
                 />
             )}
 
-            {/* Folder Grid (Spotify Cards) */}
-            {folders.length > 0 && !activePlaylist && (
+            {folders.length > 0 && !activePlaylist && (desktopDriveFolders && viewMode === 'grid' ? (
+                <DriveFolderGrid folders={folders} onFolderClick={onFolderClick} onFolderPlay={onFolderPlay}
+                    onCoverUpload={onCoverUpload} uploadingFolderId={uploadingFolderId} refreshTrigger={refreshTrigger} />
+            ) : (
                 <div className="mobile-folders mb-14">
-                    <h2 className="mobile-section-title text-xl font-bold mb-6 text-white/90 px-1">{mobileHome ? 'From your Drive' : 'Folders'}</h2>
-                    <div className={showShelf ? 'mobile-featured-shelf' : viewMode === 'grid'
+                    <h2 className="mobile-section-title text-xl font-bold mb-6 text-white/90 px-1">Folders</h2>
+                    <div className={viewMode === 'grid'
                         ? "mobile-folder-grid grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6"
                         : "flex flex-col gap-1"
                     }>
-                        {folders.map((folder, index) => {
+                        {folders.map(folder => {
                             const customCoverUrl = `${API_BASE}/api/folder/cover/${folder.id}?t=${refreshTrigger || 0}`;
 
                             return viewMode === 'grid' ? (
                                 <FolderCard
                                     key={folder.id}
                                     folder={folder}
-                                    featured={showShelf}
                                     onFolderClick={onFolderClick}
                                     onFolderPlay={onFolderPlay}
                                     uploading={uploadingFolderId}
                                     customCoverUrl={customCoverUrl}
                                     coverSongIds={folder.coverSongIds || EMPTY_COVERS}
-                                    defaultCover={showShelf && index === 0 ? '/covers/record-prism.webp' : null}
+                                    defaultCover={null}
                                     handleCoverUpload={onCoverUpload}
                                 />
                             ) : (
@@ -653,11 +678,14 @@ const SongList = ({
                         })}
                     </div>
                 </div>
-            )}
+            ))}
 
             {mobileHome && recentTracks.length > 0 && (
                 <section aria-labelledby="mobile-recents-title" className="mobile-recents">
-                    <h2 id="mobile-recents-title" className="mobile-section-title">Recently played</h2>
+                    <div className="flex items-baseline justify-between gap-3">
+                        <h2 id="mobile-recents-title" className="mobile-section-title">Recently played</h2>
+                        <button type="button" className="px-2 py-1 text-xs font-semibold text-primary" onClick={onViewHistory}>View history</button>
+                    </div>
                     {recentTracks.map((file, index) => (
                         <SongRow key={file.id} file={file} index={index} showArtwork
                             isCurrent={currentSong?.id === file.id} onPlay={onPlayRecent}
@@ -714,7 +742,7 @@ const SongList = ({
                 </div>
             )}
 
-            {!loading && files.length === 0 && recentTracks.length === 0 && (
+            {!loading && folders.length === 0 && songs.length === 0 && recentTracks.length === 0 && (
                 <div className="text-center py-32 text-zinc-500">
                     <p className="text-lg font-medium">{emptyMessage || 'No contents found'}</p>
                     {!emptyMessage && <p className="text-sm">Try exploring other folders</p>}

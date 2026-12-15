@@ -1,18 +1,16 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { IoClose, IoAdd, IoMusicalNote, IoTrashOutline, IoArrowBack, IoPlay, IoPencil } from 'react-icons/io5';
+import { IoClose, IoAdd, IoMusicalNote, IoTrashOutline, IoPencil } from 'react-icons/io5';
 import PlaylistCover from './PlaylistCover';
-import SongList from './SongList';
 import axios from 'axios';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 const AnimatedPanel = motion.div;
 
 const LibraryModal = ({
-    onClose, onPlay, currentSong, cleanTitle, likedSongs, toggleLike, playlists = [], onPlaylistUpdate, onDeletePlaylist,
+    onClose, onOpenPlaylist, playlists = [], onPlaylistUpdate, onDeletePlaylist,
     onCoverUpload, uploadingFolderId, refreshTrigger,
 }) => {
-    const [selectedPlaylist, setSelectedPlaylist] = useState(null);
     const [isCreating, setIsCreating] = useState(false);
     const [newPlaylistName, setNewPlaylistName] = useState('');
 
@@ -34,40 +32,19 @@ const LibraryModal = ({
         }
     };
 
-    const handlePlaylistClick = (playlist) => {
-        setSelectedPlaylist(playlist);
-    };
-
-    const handleBack = () => {
-        setSelectedPlaylist(null);
-    };
-
     return (
-        <div className="fixed inset-0 z-[60] bg-black/80 backdrop-blur-xl flex flex-col"
+        <div className="theme-panel fixed inset-0 z-[60] flex flex-col"
             role="dialog" aria-labelledby="playlist-manager-title">
             {/* Header */}
             <div className="flex items-center justify-between p-6 border-b border-white/5 bg-black/20">
                 <div className="flex items-center gap-4">
-                    {selectedPlaylist ? (
-                        <button type="button" onClick={handleBack} aria-label="Back to playlists" className="text-zinc-400 hover:text-white transition-colors">
-                            <IoArrowBack size={24} />
-                        </button>
-                    ) : (
-                        <div className="w-10 h-10 bg-primary/20 rounded-xl flex items-center justify-center text-primary">
-                            <IoMusicalNote size={24} />
-                        </div>
-                    )}
+                    <div className="w-10 h-10 bg-primary/20 rounded-xl flex items-center justify-center text-primary">
+                        <IoMusicalNote size={24} />
+                    </div>
 
                     <div>
-                        <h2 id="playlist-manager-title" className="text-2xl font-bold text-white">
-                            {selectedPlaylist ? selectedPlaylist.name : 'Manage playlists'}
-                        </h2>
-                        <p className="text-xs text-zinc-400">
-                            {selectedPlaylist
-                                ? `${selectedPlaylist.songs.length} songs`
-                                : `${playlists.length} playlists`
-                            }
-                        </p>
+                        <h2 id="playlist-manager-title" className="text-2xl font-bold text-white">Manage playlists</h2>
+                        <p className="text-xs text-zinc-400">{playlists.length} playlists</p>
                     </div>
                 </div>
 
@@ -89,71 +66,36 @@ const LibraryModal = ({
                 transition={{ type: 'spring', stiffness: 260, damping: 30 }}
             >
 
-                {/* Playlist View (Details) */}
-                {selectedPlaylist ? (
-                    <div>
-                        {/* Play Button for Playlist */}
-                        {selectedPlaylist.songs.length > 0 && (
-                            <div className="mb-6 flex gap-4">
-                                <button
-                                    onClick={() => onPlay(selectedPlaylist.songs[0], selectedPlaylist.songs)}
-                                    className="bg-primary text-black px-6 py-3 rounded-full font-bold flex items-center gap-2 hover:scale-105 transition-transform"
-                                >
-                                    <IoPlay size={20} /> Play All
-                                </button>
-                            </div>
-                        )}
-
-                        <SongList
-                            files={selectedPlaylist.songs}
-                            currentSong={currentSong}
-                            onPlay={song => onPlay(song, selectedPlaylist.songs)}
-                            // Disable folder clicks inside playlist (shouldn't have folders anyway)
-                            onFolderClick={() => { }}
-                            onFolderPlay={() => { }}
-                            loading={false}
-                            cleanTitle={cleanTitle}
-                            likedSongs={likedSongs}
-                            toggleLike={toggleLike}
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+                    <button
+                        type="button"
+                        onClick={() => setIsCreating(true)}
+                        className="aspect-square bg-white/5 border border-white/5 border-dashed rounded-2xl hover:bg-white/10 hover:border-white/20 transition-all cursor-pointer flex flex-col items-center justify-center gap-2 group"
+                    >
+                        <div className="w-12 h-12 rounded-full bg-zinc-800 group-hover:bg-primary group-hover:text-black flex items-center justify-center transition-colors">
+                            <IoAdd size={24} />
+                        </div>
+                        <span className="font-medium text-zinc-400 group-hover:text-white">New Playlist</span>
+                    </button>
+                    {playlists.map(playlist => (
+                        <PlaylistCard
+                            key={playlist.id}
+                            playlist={playlist}
+                            onClick={() => onOpenPlaylist(playlist.id)}
+                            onDelete={onDeletePlaylist}
+                            onUpload={onCoverUpload}
+                            uploading={uploadingFolderId === playlist.id}
+                            refreshTrigger={refreshTrigger}
                         />
-                    </div>
-                ) : (
-                    /* Playlist Grid */
-                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-
-                        {/* Create New Card */}
-                        <button
-                            type="button"
-                            onClick={() => setIsCreating(true)}
-                            className="aspect-square bg-white/5 border border-white/5 border-dashed rounded-2xl hover:bg-white/10 hover:border-white/20 transition-all cursor-pointer flex flex-col items-center justify-center gap-2 group"
-                        >
-                            <div className="w-12 h-12 rounded-full bg-zinc-800 group-hover:bg-primary group-hover:text-black flex items-center justify-center transition-colors">
-                                <IoAdd size={24} />
-                            </div>
-                            <span className="font-medium text-zinc-400 group-hover:text-white">New Playlist</span>
-                        </button>
-
-                        {/* Playlist Cards */}
-                        {playlists.map(playlist => (
-                            <PlaylistCard
-                                key={playlist.id}
-                                playlist={playlist}
-                                onClick={handlePlaylistClick}
-                                onDelete={onDeletePlaylist}
-                                onUpload={onCoverUpload}
-                                uploading={uploadingFolderId === playlist.id}
-                                refreshTrigger={refreshTrigger}
-                            />
-                        ))}
-                    </div>
-                )}
+                    ))}
+                </div>
             </AnimatedPanel>
 
             {/* Create Modal Overlay */}
             {isCreating && (
                 <div className="fixed inset-0 z-[70] bg-black/60 flex items-center justify-center p-4">
                     <AnimatedPanel
-                        className="bg-zinc-900 border border-white/10 p-6 rounded-2xl w-full max-w-sm shadow-2xl"
+                        className="theme-panel border border-white/10 p-6 rounded-2xl w-full max-w-sm shadow-2xl"
                         initial={{ opacity: 0, scale: 0.9, y: 16 }}
                         animate={{ opacity: 1, scale: 1, y: 0 }}
                         exit={{ opacity: 0, scale: 0.9, y: 16 }}
@@ -224,7 +166,7 @@ const PlaylistCard = ({ playlist, onClick, onDelete, onUpload, uploading, refres
                 <p className="text-xs text-zinc-300 shadow-sm">{playlist.songs.length} songs</p>
             </div>
 
-            <button type="button" aria-label={`Open ${playlist.name}`} onClick={() => onClick(playlist)}
+            <button type="button" aria-label={`Open ${playlist.name}`} onClick={onClick}
                 className="absolute inset-0 z-10 rounded-2xl focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary" />
 
             {/* Delete Button */}

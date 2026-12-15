@@ -34,7 +34,7 @@ function parseFilename(filename) {
     if (!filename) return null;
 
     // Remove file extension
-    let name = filename.replace(/\.(mp3|m4a|flac|opus|wav|ogg|aac|wma|m4b)$/i, '');
+    let name = filename.replace(/\.(mp3|m4a|flac|opus|wav|ogg|aac|wma|m4b|dsf)$/i, '');
 
     // 1. Handle "Artist - Album - Title" or "Artist - Title"
     // We assume the Title is always the LAST part.
@@ -71,7 +71,7 @@ function parseArtistFromFilename(filename) {
     if (!filename) return null;
 
     // Remove extension
-    let name = filename.replace(/\.(mp3|m4a|flac|opus|wav|ogg|aac)$/i, '');
+    let name = filename.replace(/\.(mp3|m4a|flac|opus|wav|ogg|aac|dsf)$/i, '');
 
     // Remove track numbers
     name = name.replace(/^\d{1,3}[\s._-]+/, '');

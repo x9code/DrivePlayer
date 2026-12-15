@@ -38,7 +38,7 @@ export default function DesktopRail({ title, labelId, action, className = '', ch
                     </>}
                 </div>
             </div>
-            <div className="desktop-rail-scroll" ref={rail} onScroll={updateScroll}>
+            <div className="desktop-rail-scroll scrollbar-hide" ref={rail} onScroll={updateScroll}>
                 <div className={className}>{children}</div>
             </div>
         </section>

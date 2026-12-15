@@ -1,4 +1,4 @@
-import { IoHomeOutline, IoHeartOutline, IoMusicalNote, IoDiscOutline, IoPeopleOutline, IoSyncOutline, IoStatsChart, IoPersonCircleOutline, IoSearchOutline, IoTimeOutline } from 'react-icons/io5';
+import { IoHomeOutline, IoHeartOutline, IoMusicalNote, IoDiscOutline, IoPeopleOutline, IoSyncOutline, IoFolderOpenOutline, IoPersonCircleOutline, IoSearchOutline, IoTimeOutline } from 'react-icons/io5';
 import axios from 'axios';
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
@@ -94,6 +94,7 @@ const ScanProgress = () => {
 const Sidebar = ({
     currentFolderId,
     homeActive,
+    driveActive,
     recentActive,
     onNavigate,
     onSearch,
@@ -125,10 +126,10 @@ const Sidebar = ({
                     onClick={() => onNavigate('favorites')}
                 />
                 <NavItem
-                    icon={<IoStatsChart size={20} />}
-                    label="Charts"
-                    active={currentFolderId === 'charts'}
-                    onClick={() => onNavigate('charts')}
+                    icon={<IoFolderOpenOutline size={20} />}
+                    label="Drive folders"
+                    active={driveActive}
+                    onClick={() => onNavigate('drive')}
                 />
             </nav>
 

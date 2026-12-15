@@ -3,6 +3,9 @@
  * Shared functions for text formatting
  */
 
+export const isDsfSong = song => /\.dsf$/i.test(song?.name || '')
+    || /^audio\/(?:x-)?dsf$/i.test(song?.mimeType || '');
+
 const TITLE_SUFFIXES = ['remix', 'mix', 'live', 'edit', 'version', 'ver', 'cover', 'official', 'video', 'audio', 'lyrics', 'remastered', 'instrumental'];
 
 // Helper: Find common terms (likely Artists) to help parsing
