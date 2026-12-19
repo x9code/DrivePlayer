@@ -6,10 +6,10 @@ import axios from 'axios';
 import SongList from './components/SongList'
 import Sidebar from './components/Sidebar' // [NEW]
 import ConfirmModal from './components/ConfirmModal'
-import DesktopHome from './components/DesktopHome'
+import Home from './components/Home'
 import StartupStatus from './components/StartupStatus'
 import MobileNav from './components/MobileNav' // [NEW]
-import { IoSearchOutline, IoCloseOutline, IoHeart, IoHeartOutline, IoSettingsOutline, IoArrowBack, IoFilterOutline, IoChevronDown, IoChevronUp, IoPlay, IoLibrary, IoCloudDownloadOutline, IoGridOutline, IoListOutline, IoShuffle, IoDiscOutline, IoPersonOutline } from 'react-icons/io5'
+import { IoSearchOutline, IoCloseOutline, IoHeart, IoHeartOutline, IoSettingsOutline, IoArrowBack, IoFilterOutline, IoChevronDown, IoChevronUp, IoPlay, IoLibrary, IoCloudDownloadOutline, IoGridOutline, IoListOutline, IoShuffle, IoDiscOutline } from 'react-icons/io5'
 import './mobile-redesign.css';
 import './desktop-redesign.css';
 
@@ -24,7 +24,7 @@ const ResetPasswordScreen = lazy(() => import('./components/ResetPasswordScreen'
 const AlbumGridLazy = lazy(() => import('./components/LibraryViews').then(m => ({ default: m.AlbumGrid })));
 const ArtistGridLazy = lazy(() => import('./components/LibraryViews').then(m => ({ default: m.ArtistGrid })));
 
-import { cleanTitle } from './utils/format';
+import { cleanTitle, isAudioTrack } from './utils/format';
 import { groupDuplicateFiles } from './utils/duplicateFiles';
 import { orderAlbumTracks, orderFolderTracks } from './utils/trackOrder';
 import { AuthProvider, useAuth } from './context/AuthContext'; // [NEW]
@@ -435,7 +435,7 @@ function AppContent() {
 
   const handleShufflePlay = async () => {
     collectionPlayRequest.current?.abort();
-    const songList = isRecentView ? recentTracks : groupedSearchFiles.filter(f => f.mimeType !== 'application/vnd.google-apps.folder');
+    const songList = isRecentView ? recentTracks : groupedSearchFiles.filter(isAudioTrack);
     if (songList.length > 0) {
       playCollection(songList, { shuffle: true });
       return;
@@ -452,7 +452,7 @@ function AppContent() {
         });
         if (!request.signal.aborted) {
           collectionPlayRequest.current = null;
-          playCollection(data.files.filter(file => file.mimeType !== 'application/vnd.google-apps.folder'), { shuffle: true });
+          playCollection(data.files.filter(isAudioTrack), { shuffle: true });
         }
       } catch (error) {
         if (!request.signal.aborted) console.error('Could not shuffle library:', error);
@@ -618,9 +618,9 @@ function AppContent() {
   const isMobileHome = isMobile && isLibraryRoot && !isSearching && mobileActiveTab !== 'search';
   const isDesktopHome = !isMobile && isLibraryRoot && !isSearching;
   const isRecentView = currentFolderId === 'recents' && !isSearching;
-  const listeningHistory = useListeningHistory(isDesktopHome ? user?.username : undefined);
-  const recentTracks = useMemo(() => recent.tracks.slice(0, isRecentView ? 100 : isMobile ? 8 : 16),
-    [recent.tracks, isRecentView, isMobile]);
+  const listeningHistory = useListeningHistory(isDesktopHome || isMobileHome ? user?.username : undefined);
+  const recentTracks = useMemo(() => recent.tracks.slice(0, isRecentView || isMobileHome ? 100 : 16),
+    [recent.tracks, isRecentView, isMobileHome]);
   const recentEmptyMessage = recent.unavailable ? 'Recently played is temporarily unavailable.' : 'Tracks played on this account will appear here.';
   const playRecent = song => handlePlay(song, recentTracks);
   const hasMobileLibrary = currentFolderId !== 'profile' && !['lib:albums', 'lib:artists'].includes(currentFolderId);
@@ -680,8 +680,8 @@ function AppContent() {
             </button>
           )}
           {isMobile ? (
-            <button type="button" className="library-wordmark" onClick={handleGoHome} aria-label="DrivePlayer library">
-              <span><IoDiscOutline size={20} /></span><strong>DrivePlayer</strong>
+            <button type="button" className="library-wordmark" onClick={handleGoHome} aria-label="DrivePlayer Home">
+              <span><IoDiscOutline size={20} /></span><strong>{isMobileHome ? 'Home' : 'DrivePlayer'}</strong>
             </button>
           ) : !isDesktopHome && (
             <div className="flex items-center gap-3 min-w-0">
@@ -719,7 +719,7 @@ function AppContent() {
         <div className="library-topbar-actions flex items-center gap-2 sm:gap-3">
 
           {/* Sort Button - Only show if there are files to sort */}
-          {sortedFiles.some(f => f.mimeType !== 'application/vnd.google-apps.folder') && (
+          {!isMobileHome && sortedFiles.some(f => f.mimeType !== 'application/vnd.google-apps.folder') && (
             <div className="relative">
               <button
                 onClick={() => setShowSortMenu(!showSortMenu)}
@@ -763,7 +763,7 @@ function AppContent() {
           )}
 
           {/* [NEW] View Toggle (Grid/List) - Only show if current view has folders */}
-          {!isDesktopHome && (files || []).some(f => f.mimeType === 'application/vnd.google-apps.folder') && (
+          {!isDesktopHome && !isMobileHome && (files || []).some(f => f.mimeType === 'application/vnd.google-apps.folder') && (
             <div className="relative">
               <button
                 onClick={() => setShowViewMenu(!showViewMenu)}
@@ -837,11 +837,11 @@ function AppContent() {
           )}
           {isMobileHome && (
             <>
-              <button type="button" aria-label="Playlists" title="Playlists" className="mobile-home-profile" onClick={() => setShowLibrary(true)}>
+              <button type="button" aria-label="Playlists" title="Playlists" className="mobile-home-action" onClick={() => setShowLibrary(true)}>
                 <IoLibrary size={18} aria-hidden="true" />
               </button>
-              <button type="button" title="Open profile" className="mobile-home-profile" onClick={() => handleMobileNav('profile')}>
-                <IoPersonOutline size={18} aria-hidden="true" />
+              <button type="button" aria-label="Settings" title="Settings" className="mobile-home-action" onClick={() => setShowSettings(true)}>
+                <IoSettingsOutline size={20} aria-hidden="true" />
               </button>
             </>
           )}
@@ -853,7 +853,6 @@ function AppContent() {
 
       {/* Main Content - Fixed Layout for Glass Effect */}
       <main ref={mainScrollRef} className={`library-viewport fixed inset-0 pt-20 overflow-y-auto custom-scrollbar md:pb-32 pb-48 z-0 transition-all duration-300 ${currentSong ? 'has-mini-player' : ''}`}>
-        {isMobileHome && <h1 className="sr-only">Library</h1>}
         {isMobile && !isMobileHome && (hasMobileLibrary || mobileActiveTab === 'search') && (
           <section className="mobile-library-intro" aria-labelledby="mobile-library-title">
             <div key={isSearching ? 'search' : currentFolderId || 'root'} className="mobile-library-title-row">
@@ -897,8 +896,12 @@ function AppContent() {
               onShuffle={handleArtistShuffle}
             />
           </Suspense>
-        ) : isDesktopHome ? (
-          <DesktopHome
+        ) : isDesktopHome || isMobileHome ? (
+          <Home
+            mobile={isMobileHome}
+            likedSongs={likedSongs}
+            toggleLike={toggleLike}
+            onAddPlaylist={setSongToAdd}
             rootFolderId={rootFolderId.current}
             onManagePlaylists={() => setShowLibrary(true)}
             loading={loading || recent.loading}
@@ -912,8 +915,6 @@ function AppContent() {
             onAlbumPlay={handleAlbumPlay}
             onFolderClick={handleFolderClick}
           />
-        ) : isMobileHome && (loading || recent.loading) ? (
-          <StartupStatus />
         ) : (
           <SongList
             files={isSearching ? displayedSearchFiles : isRecentView ? recentTracks : sortedFiles}
@@ -937,13 +938,9 @@ function AppContent() {
             )}
             onRenamePlaylist={renamePlaylist}
             viewMode={viewMode}
-            mobileHome={isMobileHome}
             desktopDriveFolders={isDriveFolders && !isMobile}
             showTrackArtwork={isRecentView}
-            recentTracks={isMobileHome ? recentTracks : undefined}
-            onPlayRecent={playRecent}
-            onViewHistory={() => handleSidebarNavigate('recents')}
-            emptyMessage={isRecentView || isMobileHome ? recentEmptyMessage : undefined}
+            emptyMessage={isRecentView ? recentEmptyMessage : undefined}
             onCoverUpload={handleCoverUpload}
             uploadingFolderId={uploadingFolderId}
             refreshTrigger={refreshTrigger}
@@ -954,6 +951,8 @@ function AppContent() {
       {/* Player */}
       <Suspense fallback={<NullFallback />}>
         <Player
+          queue={queue}
+          onPickTrack={song => handlePlay(song, queue)}
           currentSong={currentSong}
           restartPlayback={restartPlayback}
           shortcutsBlocked={showSettings || showLibrary || Boolean(songToAdd) || confirmModal.isOpen}

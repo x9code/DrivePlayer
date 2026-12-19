@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import React, { useState, useMemo } from 'react';
 import { IoPlay, IoArrowBack, IoTimeOutline, IoFilterOutline, IoPencil, IoChevronDown, IoChevronUp, IoHeart, IoHeartOutline, IoAddCircleOutline, IoCloudDownloadOutline, IoEllipsisVertical, IoFolderOpen, IoTrashOutline, IoMusicalNote } from 'react-icons/io5';
 import axios from 'axios';
@@ -384,14 +385,14 @@ const MobileActionMenu = ({ file, isLiked, toggleLike, onAddPlaylist }) => {
                 <IoEllipsisVertical size={20} />
             </button>
 
-            {open && (
+            {open && createPortal(
                 <>
                     {/* Backdrop */}
-                    <div className="fixed inset-0 z-40" onClick={(e) => { e.stopPropagation(); setOpen(false); }} />
+                    <div className="fixed inset-0 z-[60] bg-black/30" onClick={(e) => { e.stopPropagation(); setOpen(false); }} />
 
                     {/* Popup */}
                     <div
-                        className="absolute right-0 bottom-full mb-2 z-50 w-48 rounded-xl overflow-hidden shadow-2xl ring-1 ring-white/10 animate-in fade-in zoom-in-95 duration-150"
+                        className="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-[61] text-white rounded-xl overflow-hidden shadow-2xl ring-1 ring-white/10 animate-in fade-in zoom-in-95 duration-150"
                         style={{
                             background: 'rgba(30,30,30,0.95)',
                             backdropFilter: 'blur(20px)',
@@ -422,13 +423,13 @@ const MobileActionMenu = ({ file, isLiked, toggleLike, onAddPlaylist }) => {
                             }
                         </button>
                     </div>
-                </>
+                </>, document.body
             )}
         </div>
     );
 };
 
-const SongRow = React.memo(({ file, index, isCurrent, onPlay, cleanTitle, isLiked, toggleLike, onAddPlaylist, playCount, showArtwork }) => {
+export const SongRow = React.memo(({ file, index, isCurrent, onPlay, cleanTitle, isLiked, toggleLike, onAddPlaylist, playCount, showArtwork }) => {
     return (
         <div
             onClick={() => onPlay(file)}
@@ -615,14 +616,14 @@ const SongList = ({
     files, currentSong, onPlay, onFolderClick, onFolderPlay, loading,
     cleanTitle, likedSongs = [], toggleLike, onAddPlaylist,
     activePlaylist, onPlayPlaylist, onRenamePlaylist, playCounts = {}, trackHeadingAction,
-    viewMode = 'grid', onCoverUpload, uploadingFolderId, refreshTrigger, mobileHome = false, desktopDriveFolders = false,
-    recentTracks = [], onPlayRecent, onViewHistory, emptyMessage, showTrackArtwork = false
+    viewMode = 'grid', onCoverUpload, uploadingFolderId, refreshTrigger, desktopDriveFolders = false,
+    emptyMessage, showTrackArtwork = false
 }) => {
-    const folders = mobileHome ? [] : files.filter(f => f.mimeType === 'application/vnd.google-apps.folder');
+    const folders = files.filter(f => f.mimeType === 'application/vnd.google-apps.folder');
     const songs = files.filter(f => f.mimeType !== 'application/vnd.google-apps.folder');
 
     return (
-        <div data-mobile-home={mobileHome} className="mobile-song-list w-full max-w-7xl mx-auto pb-40 pt-4 px-5 md:px-10">
+        <div className="mobile-song-list w-full max-w-7xl mx-auto pb-40 pt-4 px-5 md:px-10">
 
             {/* Playlist Header (Only if activePlaylist is present) */}
             {activePlaylist && (
@@ -680,21 +681,6 @@ const SongList = ({
                 </div>
             ))}
 
-            {mobileHome && recentTracks.length > 0 && (
-                <section aria-labelledby="mobile-recents-title" className="mobile-recents">
-                    <div className="flex items-baseline justify-between gap-3">
-                        <h2 id="mobile-recents-title" className="mobile-section-title">Recently played</h2>
-                        <button type="button" className="px-2 py-1 text-xs font-semibold text-primary" onClick={onViewHistory}>View history</button>
-                    </div>
-                    {recentTracks.map((file, index) => (
-                        <SongRow key={file.id} file={file} index={index} showArtwork
-                            isCurrent={currentSong?.id === file.id} onPlay={onPlayRecent}
-                            isLiked={likedSongs.some(song => song.id === file.id)}
-                            toggleLike={toggleLike} onAddPlaylist={onAddPlaylist} />
-                    ))}
-                </section>
-            )}
-
             {/* Sections Divider if both exist */}
             {folders.length > 0 && songs.length > 0 && !activePlaylist && <div className="mb-8 border-b border-white/5" />}
 
@@ -728,7 +714,7 @@ const SongList = ({
                                 toggleLike={toggleLike}
                                 onAddPlaylist={onAddPlaylist}
                                 playCount={playCounts[file.id]}
-                                showArtwork={mobileHome || showTrackArtwork}
+                                showArtwork={showTrackArtwork}
                             />
                         ))}
                     </div>
@@ -742,7 +728,7 @@ const SongList = ({
                 </div>
             )}
 
-            {!loading && folders.length === 0 && songs.length === 0 && recentTracks.length === 0 && (
+            {!loading && folders.length === 0 && songs.length === 0 && (
                 <div className="text-center py-32 text-zinc-500">
                     <p className="text-lg font-medium">{emptyMessage || 'No contents found'}</p>
                     {!emptyMessage && <p className="text-sm">Try exploring other folders</p>}

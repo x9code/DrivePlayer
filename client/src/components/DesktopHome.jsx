@@ -1,15 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
-import axios from 'axios';
 import { IoDiscOutline, IoMusicalNotes, IoPlay, IoTimeOutline } from 'react-icons/io5';
 import DesktopRail from './DesktopRail';
-import StartupStatus from './StartupStatus';
-import { selectHomeAlbums, shuffleNamedAlbums } from '../utils/albums';
 import { cleanTitle } from '../utils/format';
-import { selectHomeTracks } from '../utils/homeTracks';
-import { shuffled } from '../utils/shuffle';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
-const emptyLibrary = { folderId: null, albums: [], songs: [] };
 
 function DesktopTrackRail({ title, labelId, tracks, currentSongId, onPlay, action, className = '' }) {
     return (
@@ -34,35 +27,9 @@ function DesktopTrackRail({ title, labelId, tracks, currentSongId, onPlay, actio
 }
 
 export default function DesktopHome({
-    rootFolderId, recentTracks, recentEmptyMessage, listeningRecords, playCounts, currentSong, onPlayTrack, onNavigate, loading,
-    onManagePlaylists, onAlbumPlay, onFolderClick,
+    recentTracks, recentEmptyMessage, currentSong, onPlayTrack, onNavigate,
+    onManagePlaylists, onAlbumPlay, onFolderClick, mixes, trending, picks, personalized,
 }) {
-    const [{ folderId, albums, songs }, setLibrary] = useState(emptyLibrary);
-    const { picks, personalized } = useMemo(() => selectHomeAlbums(albums, listeningRecords), [albums, listeningRecords]);
-    const { mixes, trending } = useMemo(() => selectHomeTracks(songs, listeningRecords ?? [], playCounts),
-        [songs, listeningRecords, playCounts]);
-
-    useEffect(() => {
-        if (!rootFolderId) return;
-
-        const request = new AbortController();
-        axios.get(`${API_BASE}/api/files/recursive`, { params: { folderId: rootFolderId }, signal: request.signal, timeout: 10000 })
-            .then(({ data }) => {
-                if (request.signal.aborted) return;
-                const tracks = data.files.filter(file => file.id && file.mimeType !== 'application/vnd.google-apps.folder');
-                setLibrary({ folderId: rootFolderId, albums: shuffleNamedAlbums(tracks), songs: shuffled(tracks) });
-            })
-            .catch(error => {
-                if (request.signal.aborted) return;
-                setLibrary({ ...emptyLibrary, folderId: rootFolderId });
-                console.error('Could not load Home recommendations:', error);
-            });
-
-        return () => request.abort();
-    }, [rootFolderId]);
-
-    if (loading || (rootFolderId && folderId !== rootFolderId)) return <StartupStatus />;
-
     return (
         <div className="desktop-home">
             <div className="desktop-home-header">

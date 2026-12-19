@@ -3,6 +3,12 @@
  * Shared functions for text formatting
  */
 
+export function isAudioTrack(file) {
+    if (!file.id || file.mimeType === 'application/vnd.google-apps.folder') return false;
+    if (/\.(m3u8?|pls)$/i.test(file.name) || /mpegurl/i.test(file.mimeType)) return false;
+    return file.mimeType?.startsWith('audio/') || /\.(mp3|m4a|flac|opus|wav|ogg|dsf)$/i.test(file.name);
+}
+
 export const isDsfSong = song => /\.dsf$/i.test(song?.name || '')
     || /^audio\/(?:x-)?dsf$/i.test(song?.mimeType || '');
 

@@ -203,7 +203,7 @@ function LyricsSourcePicker({ sources, rendererRef }) {
     );
 }
 
-function LyricsRenderer({ audio, title, artist, album, duration, active, toolbar }) {
+function LyricsRenderer({ audio, title, artist, album, duration, active, toolbar, onLines }) {
     const hostRef = useRef(null);
     const elementRef = useRef(null);
     const [loadState, setLoadState] = useState(() => customElements.get('am-lyrics') ? 'ready' : 'loading');
@@ -231,7 +231,10 @@ function LyricsRenderer({ audio, title, artist, album, duration, active, toolbar
         element.setAttribute('autoscroll', '');
         element.setAttribute('interpolate', '');
 
-        const handleSources = ({ detail }) => setSources(detail);
+        const handleSources = ({ detail }) => {
+            setSources(detail);
+            onLines?.(element.availableSources[element.currentSourceIndex]?.lines ?? []);
+        };
         element.addEventListener(sourceEvent, handleSources);
         hostRef.current.appendChild(element);
         elementRef.current = element;
@@ -243,10 +246,11 @@ function LyricsRenderer({ audio, title, artist, album, duration, active, toolbar
 
         return () => {
             element.removeEventListener(sourceEvent, handleSources);
+            onLines?.([]);
             element.remove();
             elementRef.current = null;
         };
-    }, [loadState, title, artist, album]);
+    }, [loadState, title, artist, album, onLines]);
 
     useEffect(() => {
         if (duration > 0) elementRef.current?.setAttribute('song-duration', String(Math.round(duration * 1000)));
@@ -319,11 +323,11 @@ function LyricsRenderer({ audio, title, artist, album, duration, active, toolbar
     );
 }
 
-export default function Lyrics({ active, title, pending, ...props }) {
+export default function Lyrics({ active, title, pending, preload, ...props }) {
     const [hasOpened, setHasOpened] = useState(active);
     if (active && !hasOpened) setHasOpened(true);
 
-    if (!active && !hasOpened) return null;
+    if (!active && !preload && !hasOpened) return null;
     if (pending) return <div className="lyrics-message" role="status">Loading track details…</div>;
     if (!title) return <div className="lyrics-message" role="status">No lyrics found for this track.</div>;
     return <LyricsRenderer key={JSON.stringify([title, props.artist, props.album])} {...props} title={title} active={active} />;

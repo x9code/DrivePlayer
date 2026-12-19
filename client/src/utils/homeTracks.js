@@ -1,3 +1,4 @@
+import { groupDuplicateFiles } from './duplicateFiles.js';
 import { artistKey, listeningDay } from './listeningHistory.js';
 
 const SHELF_SIZE = 24;
@@ -37,4 +38,26 @@ export function selectHomeTracks(songs, history = [], playCounts = {}, today = n
         .map(({ song }) => song);
 
     return { mixes, trending };
+}
+
+export function selectSpeedDial(songs, recent, playCounts) {
+    // Recent metadata can be newer than the recursive Drive listing, especially for DSF.
+    const catalog = new Map(songs.map(song => [song.id, song]));
+    const recency = new Map();
+    recent.forEach((track, index) => {
+        recency.set(track.id, recent.length - index);
+        catalog.set(track.id, { ...catalog.get(track.id), ...track });
+    });
+
+    const ranked = [...catalog.values()]
+        .filter(track => playCounts[track.id] > 0 || recency.has(track.id))
+        .sort((a, b) => (playCounts[b.id] || 0) - (playCounts[a.id] || 0)
+            || (recency.get(b.id) || 0) - (recency.get(a.id) || 0)
+            || a.id.localeCompare(b.id));
+    const played = groupDuplicateFiles(ranked).slice(0, 27);
+    if (played.length >= 9) return played;
+
+    // Draw from the other end of the shuffled library so the first mix stays distinct.
+    const unplayed = songs.filter(track => !playCounts[track.id] && !recency.has(track.id)).reverse();
+    return groupDuplicateFiles([...played, ...unplayed]).slice(0, 9);
 }

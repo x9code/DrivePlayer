@@ -1,9 +1,9 @@
-import { IoGrid, IoGridOutline, IoSearch, IoSearchOutline, IoHeart, IoHeartOutline, IoPerson, IoPersonOutline, IoFolderOpen, IoFolderOpenOutline } from 'react-icons/io5';
+import { IoHome, IoHomeOutline, IoSearch, IoSearchOutline, IoHeart, IoHeartOutline, IoPerson, IoPersonOutline, IoFolderOpen, IoFolderOpenOutline } from 'react-icons/io5';
 
 const MobileNav = ({ activeTab, onNavigate }) => {
     
     const navItems = [
-        { id: 'root', label: 'Library', icon: IoGridOutline, activeIcon: IoGrid },
+        { id: 'root', label: 'Home', icon: IoHomeOutline, activeIcon: IoHome },
         { id: 'search', label: 'Search', icon: IoSearchOutline, activeIcon: IoSearch },
         { id: 'favorites', label: 'Favorites', icon: IoHeartOutline, activeIcon: IoHeart },
         { id: 'drive', label: 'Folders', icon: IoFolderOpenOutline, activeIcon: IoFolderOpen },

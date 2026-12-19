@@ -1,0 +1,126 @@
+.mobile-home {
+    --gutter: clamp(14px, 4.2vw, 24px);
+    color: var(--library-ink);
+    padding: 14px 0 20px;
+}
+.mobile-home section + section { margin-top: 27px; }
+.mobile-home .speed-dial:has(.speed-dots) + section { margin-top: 8px; }
+.mobile-home h2 {
+    font-size: clamp(18px, 5vw, 22px);
+    line-height: 1.25;
+    font-weight: 730;
+    letter-spacing: -.04em;
+}
+.home-heading, .speed-dial h2 {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 32px;
+    margin: 0 var(--gutter) 10px;
+}
+.home-heading button { color: var(--library-accent-ink); font-size: 13px; font-weight: 600; padding-block: 8px; }
+.mobile-home section > p { margin-inline: var(--gutter); font-size: 14px; color: var(--library-muted); }
+.home-rail, .speed-pages {
+    display: grid;
+    grid-auto-flow: column;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    scroll-snap-type: x mandatory;
+}
+.home-rail::-webkit-scrollbar, .speed-pages::-webkit-scrollbar { display: none; }
+.speed-pages { grid-auto-columns: 100%; }
+.speed-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(5px, 1.6vw, 10px);
+    padding-inline: var(--gutter);
+    align-content: start;
+    scroll-snap-align: start;
+}
+.speed-grid button, .home-albums > div {
+    position: relative;
+    text-align: left;
+    min-width: 0;
+}
+.speed-grid button {
+    border-radius: clamp(9px, 2.8vw, 16px);
+    overflow: hidden;
+    aspect-ratio: 1;
+    background: var(--library-panel);
+}
+.home-cover {
+    display: grid;
+    place-items: center;
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1;
+    overflow: hidden;
+    background: linear-gradient(145deg, #ffffff1c, transparent), var(--library-panel);
+    font-size: 28px;
+    color: var(--library-muted);
+}
+.home-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.speed-grid strong {
+    position: absolute;
+    inset: auto 0 0;
+    padding: 32% 7% 6%;
+    background: linear-gradient(transparent, #0004 40%, #000c);
+    color: white;
+    font-size: clamp(11px, 3.25vw, 16px);
+    line-height: 1.25;
+    letter-spacing: -.025em;
+    text-shadow: 0 1px 4px #0009;
+}
+.speed-grid strong, .home-albums button > :not(.home-cover) {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.speed-grid button[aria-current=true]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 2px var(--library-accent);
+}
+.speed-grid button > svg, .home-album-play {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    border: 1px solid #ffffff40;
+    background: #171719aa;
+    backdrop-filter: blur(12px);
+    color: white;
+    border-radius: 50%;
+}
+.speed-grid button > svg { width: 25px; height: 25px; padding: 5px; }
+.speed-dots { display: flex; justify-content: center; }
+.speed-dots button { display: grid; place-items: center; width: 25px; height: 32px; }
+.speed-dots button::before { content: ""; background: #ffffff45; height: 7px; width: 7px; border-radius: 100%; }
+.speed-dots button[aria-current=true]::before { background: var(--library-ink); }
+.home-rail {
+    padding-inline: var(--gutter);
+    scroll-padding-inline: var(--gutter);
+    column-gap: 14px;
+}
+.home-rail > * { scroll-snap-align: start; }
+.home-songs {
+    grid-auto-columns: min(88%, 345px);
+    grid-template-rows: repeat(var(--rows), auto);
+}
+.home-songs .mobile-track-row { min-width: 0; border-bottom: 0; border-radius: 12px; }
+.home-songs .mobile-track-row h4 { font-weight: 600; letter-spacing: -.02em; }
+.home-songs .mobile-track-row p { font-size: 13px; }
+.home-albums { grid-auto-columns: min(42%, 190px); }
+.home-albums button:first-child { width: 100%; text-align: left; font-size: 13px; color: var(--library-muted); }
+.home-albums strong { font-size: 15px; color: var(--library-ink); margin-top: 7px; }
+.home-albums .home-cover { border-radius: 13px; }
+.home-album-play { display: grid; place-items: center; width: 36px; height: 36px; }
+.mobile-home button:focus-visible { outline: 2px solid white; outline-offset: -2px; }
+@media (prefers-reduced-motion: no-preference) {
+    .speed-pages { scroll-behavior: smooth; }
+    .speed-grid button, .home-albums button { transition: scale .25s var(--fluid-ease); }
+    .speed-grid button:active, .home-albums button:active { scale: .95; }
+}

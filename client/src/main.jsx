@@ -1,6 +1,7 @@
 import { StrictMode, Component } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
+import { enablePhoneFullscreen } from './phoneFullscreen'
 import App from './App.jsx'
 
 // --- Keep Server Alive (prevent Render cold starts) ---
@@ -9,6 +10,7 @@ function keepServerAlive() {
   fetch(`${API_BASE}/`, { method: 'GET', cache: 'no-store' }).catch(() => { });
 }
 // Ping immediately, then every 10 minutes
+enablePhoneFullscreen();
 keepServerAlive();
 setInterval(keepServerAlive, 10 * 60 * 1000);
 

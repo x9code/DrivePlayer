@@ -1,3 +1,4 @@
+import MobilePlayer from './MobilePlayer';
 import React, { useCallback, useRef, useEffect, useState, useMemo } from 'react';
 import { IoPlay, IoPause, IoPlaySkipBack, IoPlaySkipForward, IoShuffle, IoRepeat, IoVolumeHigh, IoVolumeMute, IoChevronDown, IoList, IoHeart, IoHeartOutline, IoMusicalNotes, IoResize, IoExpand, IoMusicalNote, IoAddCircleOutline, IoInformationCircleOutline, IoChatboxEllipsesOutline, IoClose } from 'react-icons/io5';
 import Lyrics from './Lyrics';
@@ -10,7 +11,7 @@ const API_BASE = import.meta.env.VITE_API_URL || '';
 
 import { cleanTitle, isDsfSong } from '../utils/format';
 
-const Player = ({ currentSong, restartPlayback, isPlaying, setIsPlaying, onNext, onPrev, isShuffle, repeatMode, repeatCount, repeatRemaining, onRepeatCountChange, onShuffleToggle, onRepeatToggle, likedSongs = [], toggleLike, themeColor, useAlbumColor, onAddPlaylist, account, onDsfMetadataLoaded, shortcutsBlocked }) => {
+const Player = ({ currentSong, queue, onPickTrack, restartPlayback, isPlaying, setIsPlaying, onNext, onPrev, isShuffle, repeatMode, repeatCount, repeatRemaining, onRepeatCountChange, onShuffleToggle, onRepeatToggle, likedSongs = [], toggleLike, themeColor, useAlbumColor, onAddPlaylist, account, onDsfMetadataLoaded, shortcutsBlocked }) => {
     const audioRef = useRef(null);
     const [audio, setAudio] = useState(null);
     const attachAudio = useCallback(element => {
@@ -490,6 +491,24 @@ const Player = ({ currentSong, restartPlayback, isPlaying, setIsPlaying, onNext,
                 <div inert={!isExpanded} className={`redesign-expanded absolute flex flex-col items-center justify-center p-8 ${isExpanded ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
 
                     {/* Header */}
+                    {isMobile ? (
+                        isExpanded && <MobilePlayer
+                            song={currentSong} cover={artError ? null : `${API_BASE}/api/thumbnail/${songId}`}
+                            onArtError={() => setArtError(true)} artworkRef={artworkRef}
+                            displayMeta={displayMeta} meta={meta} sampleRate={sampleRate}
+                            badge={isDsf || /\.flac$/i.test(currentSong.name || meta.filename) ? qualityBadge : ''}
+                            audio={lyricsAudio} lyricsTrack={lyricsTrack} duration={lyricsDuration}
+                            showLyrics={showLyrics} setShowLyrics={setShowLyrics}
+                            showInfo={showInfo} setShowInfo={setShowInfo} songInfo={songInfo}
+                            minimize={() => setIsExpanded(false)} isLiked={isLiked}
+                            like={() => toggleLike(currentSong)} add={() => onAddPlaylist(currentSong)}
+                            progress={progress} seek={handleSeek} formatTime={formatTime}
+                            volume={volume} setVolume={setVolume} toggleMute={toggleMute}
+                            isPlaying={isPlaying} togglePlay={togglePlay} next={onNext} prev={onPrev}
+                            queue={queue} pick={onPickTrack} shuffle={isShuffle} toggleShuffle={onShuffleToggle}
+                            repeat={repeatMode} toggleRepeat={onRepeatToggle} count={repeatCount} setCount={onRepeatCountChange}
+                        />
+                    ) : <>
                     <div inert={isMobile && showLyrics} className={`redesign-expanded-header absolute top-8 left-8 right-8 flex justify-between items-center text-zinc-400 z-20 pointer-events-none transition-opacity duration-300 ${isMobile && showLyrics ? 'opacity-0' : ''}`}>
                         <button aria-label="Minimize player" onClick={(e) => { e.stopPropagation(); setIsExpanded(false); }} className={`glass-button w-10 h-10 rounded-full flex items-center justify-center hover:text-white ${isExpanded ? 'pointer-events-auto' : ''}`}>
                             <IoChevronDown size={24} />
@@ -839,100 +858,7 @@ const Player = ({ currentSong, restartPlayback, isPlaying, setIsPlaying, onNext,
                         )}
                     </div>
 
-                    {/* ═══════ MOBILE FULL-SCREEN LYRICS OVERLAY (Apple Music Style) ═══════ */}
-                    {isMobile && (
-                        <div
-                            className="mobile-lyrics-sheet absolute inset-0 z-50 flex flex-col"
-                            data-open={showLyrics}
-                            inert={!showLyrics}
-                            aria-label="Lyrics"
-                            onClick={(e) => e.stopPropagation()}
-                        >
-                            <div className="mobile-lyrics-header">
-                                <button
-                                    type="button"
-                                    aria-label="Song Info"
-                                    aria-expanded={showInfo}
-                                    onClick={() => setShowInfo(previous => !previous)}
-                                    className="mobile-lyrics-info-button"
-                                >
-                                    {!artError && <img src={`${API_BASE}/api/thumbnail/${currentSong.id}`} alt="" onError={() => setArtError(true)} />}
-                                    <IoInformationCircleOutline size={artError ? 22 : 16} aria-hidden="true" />
-                                </button>
-                                <div className="min-w-0 flex-1">
-                                    <h2 className="truncate">{displayMeta.title}</h2>
-                                    <p className="truncate">{displayMeta.artist}</p>
-                                </div>
-                                {showLyrics && <div className="lyrics-toolbar-slot" ref={setLyricsToolbar} />}
-                                <button
-                                    type="button"
-                                    aria-label="Close lyrics"
-                                    onClick={() => setShowLyrics(false)}
-                                    className="glass-button w-11 h-11 shrink-0 rounded-full grid place-items-center text-white"
-                                >
-                                    <IoChevronDown size={24} />
-                                </button>
-                            </div>
-
-                            <div className="mobile-lyrics-content flex-1 min-h-0 overflow-hidden">
-                                <Lyrics
-                                    key={currentSong.id}
-                                    audio={lyricsAudio}
-                                    {...lyricsTrack}
-                                    duration={lyricsDuration}
-                                    toolbar={lyricsToolbar}
-                                    active={isExpanded && showLyrics}
-                                />
-                            </div>
-
-                            <div className="mobile-lyrics-footer">
-                                <div className="w-full space-y-1">
-                                    <div className="mobile-lyrics-seek relative flex items-center">
-                                        <input
-                                            type="range"
-                                            aria-label="Seek"
-                                            min="0"
-                                            max={duration || 0}
-                                            step="any"
-                                            value={progress || 0}
-                                            onChange={handleSeek}
-                                            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-20"
-                                        />
-                                        <div className="w-full h-1 rounded-full overflow-hidden bg-white/20">
-                                            <div className="h-full bg-white/90 rounded-full" style={{ width: `${duration ? (progress / duration) * 100 : 0}%` }} />
-                                        </div>
-                                    </div>
-                                    <div className="flex justify-between text-xs tabular-nums text-white/60">
-                                        <span>{formatTime(progress)}</span>
-                                        <span>{formatTime(duration)}</span>
-                                    </div>
-                                </div>
-
-                                {/* Playback controls */}
-                                <div className="flex items-center justify-center gap-8">
-                                    <button type="button" aria-label="Previous track" onClick={onPrev} className="w-11 h-11 grid place-items-center text-white">
-                                        <IoPlaySkipBack size={24} />
-                                    </button>
-                                    <button
-                                        type="button"
-                                        aria-label={isPlaying ? 'Pause' : 'Play'}
-                                        onClick={togglePlay}
-                                        className="mobile-lyrics-play rounded-full w-14 h-14 flex items-center justify-center"
-                                    >
-                                        {isPlaying ? <IoPause size={24} /> : <IoPlay size={26} className="pl-0.5" />}
-                                    </button>
-                                    <button type="button" aria-label="Next track" onClick={() => onNext(false)} className="w-11 h-11 grid place-items-center text-white">
-                                        <IoPlaySkipForward size={24} />
-                                    </button>
-                                </div>
-                            </div>
-                            {showLyrics && showInfo && (
-                                <section className="mobile-lyrics-info" aria-label="Track details">
-                                    {songInfo}
-                                </section>
-                            )}
-                        </div>
-                    )}
+                    </>}
                 </div>
 
                 {currentSong && streamUrl && (
