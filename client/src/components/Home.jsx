@@ -5,15 +5,25 @@ import MobileHome from './MobileHome';
 import { isAudioTrack } from '../utils/format';
 import StartupStatus from './StartupStatus';
 import { selectHomeAlbums, shuffleNamedAlbums } from '../utils/albums';
-import { selectHomeTracks } from '../utils/homeTracks';
+import { selectHomeTracks, selectSpeedDial } from '../utils/homeTracks';
 import { shuffled } from '../utils/shuffle';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
+const ALBUM_BATCH = 24;
 const emptyLibrary = { folderId: null, albums: [], songs: [] };
 
-export default function Home({ mobile, rootFolderId, listeningRecords, playCounts, loading, ...props }) {
+export default function Home({ mobile, rootFolderId, listeningRecords, playCounts, recentTracks, loading, ...props }) {
     const [{ folderId, albums, songs }, setLibrary] = useState(emptyLibrary);
+    const dial = useMemo(() => selectSpeedDial(songs, recentTracks, playCounts), [songs, recentTracks, playCounts]);
     const { picks, personalized } = useMemo(() => selectHomeAlbums(albums, listeningRecords), [albums, listeningRecords]);
+    // Add another batch before the end, without mounting hundreds of covers on first load.
+    const [albumLimit, setAlbumLimit] = useState(ALBUM_BATCH);
+    const onAlbumScroll = ({ currentTarget }) => {
+        const { scrollLeft, clientWidth, scrollWidth } = currentTarget;
+        if (albumLimit < picks.length && scrollLeft + 2 * clientWidth >= scrollWidth) {
+            setAlbumLimit(albumLimit + ALBUM_BATCH);
+        }
+    };
     const { mixes, trending } = useMemo(() => selectHomeTracks(songs, listeningRecords ?? [], playCounts),
         [songs, listeningRecords, playCounts]);
 
@@ -39,6 +49,6 @@ export default function Home({ mobile, rootFolderId, listeningRecords, playCount
     if (loading || (rootFolderId && folderId !== rootFolderId)) return <StartupStatus />;
 
     const Layout = mobile ? MobileHome : DesktopHome;
-    return <Layout {...props} songs={songs} playCounts={playCounts} mixes={mixes} trending={trending}
-        picks={picks} personalized={personalized} />;
+    return <Layout {...props} dial={dial} recentTracks={recentTracks.slice(0, 16)} mixes={mixes} trending={trending}
+        picks={picks.slice(0, albumLimit)} onAlbumScroll={onAlbumScroll} personalized={personalized} />;
 }

@@ -619,8 +619,7 @@ function AppContent() {
   const isDesktopHome = !isMobile && isLibraryRoot && !isSearching;
   const isRecentView = currentFolderId === 'recents' && !isSearching;
   const listeningHistory = useListeningHistory(isDesktopHome || isMobileHome ? user?.username : undefined);
-  const recentTracks = useMemo(() => recent.tracks.slice(0, isRecentView || isMobileHome ? 100 : 16),
-    [recent.tracks, isRecentView, isMobileHome]);
+  const recentTracks = recent.tracks;
   const recentEmptyMessage = recent.unavailable ? 'Recently played is temporarily unavailable.' : 'Tracks played on this account will appear here.';
   const playRecent = song => handlePlay(song, recentTracks);
   const hasMobileLibrary = currentFolderId !== 'profile' && !['lib:albums', 'lib:artists'].includes(currentFolderId);

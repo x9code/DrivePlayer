@@ -116,6 +116,22 @@
     overflow-anchor: none;
     overscroll-behavior-inline: contain;
   }
+  .desktop-speed-grid {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: clamp(128px, 11.5vw, 182px);
+    width: max-content;
+    gap: clamp(10px, 1vw, 16px);
+    padding: 2px;
+  }
+  .desktop-speed-grid .speed-tile strong { font-size: .91rem; }
+  .desktop-speed-grid .speed-tile > svg { width: 31px; height: 31px; padding: 7px; }
+  .speed-tile:is(:hover, :focus-visible) .speed-play { opacity: 1; }
+  @media (prefers-reduced-motion: no-preference) {
+    .speed-tile img, .speed-play { transition: scale 250ms ease, opacity 180ms ease; }
+    .speed-tile:is(:hover, :focus-visible) img { scale: 1.04; }
+  }
+
   .desktop-recent-grid, .desktop-cover-grid { display: grid; width: max-content; min-width: 100%; grid-auto-flow: column; justify-content: start; }
   .desktop-recent-grid { grid-auto-columns: clamp(210px, 24vw, 328px); grid-template-rows: repeat(3, 61px); gap: 7px 16px; padding-bottom: 6px; }
   .desktop-recent-grid:not(:has(> :nth-child(3))) { grid-template-rows: repeat(2, 61px); }

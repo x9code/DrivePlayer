@@ -27,7 +27,7 @@ export function shuffleNamedAlbums(files) {
 }
 
 export function selectHomeAlbums(albums, history) {
-    if (!history?.length) return { picks: albums.slice(0, 5), personalized: false };
+    if (!history?.length) return { picks: albums, personalized: false };
 
     const tracks = new Map();
     for (const album of albums) {
@@ -59,7 +59,7 @@ export function selectHomeAlbums(albums, history) {
     ranked.sort((a, b) => b.affinity - a.affinity || Number(a.playedSeconds > 0) - Number(b.playedSeconds > 0));
 
     return {
-        picks: ranked.slice(0, 5).map(({ album }) => album),
+        picks: ranked.map(({ album }) => album),
         personalized: (ranked[0]?.affinity || 0) > 0,
     };
 }

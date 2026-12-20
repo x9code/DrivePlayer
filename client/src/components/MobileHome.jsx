@@ -1,22 +1,10 @@
-import { useMemo, useRef, useState } from 'react';
-import { IoMusicalNotes, IoPlay, IoVolumeHigh } from 'react-icons/io5';
+import { useRef, useState } from 'react';
+import { IoPlay } from 'react-icons/io5';
 import { SongRow } from './SongList';
 import { cleanTitle } from '../utils/format';
-import { selectSpeedDial } from '../utils/homeTracks';
+import SpeedDialTile, { Cover } from './SpeedDialTile';
 import { groupDuplicateFiles } from '../utils/duplicateFiles';
 import './mobile-home.css';
-
-const API_BASE = import.meta.env.VITE_API_URL || '';
-
-function Cover({ id }) {
-    return (
-        <span className="home-cover">
-            <IoMusicalNotes aria-hidden="true" />
-            <img key={id} alt="" loading="lazy" src={`${API_BASE}/api/thumbnail/${encodeURIComponent(id)}`}
-                onError={event => { event.currentTarget.hidden = true; }} />
-        </span>
-    );
-}
 
 function SpeedDial({ tracks, currentSong, onPlayTrack }) {
     const rail = useRef(null);
@@ -33,12 +21,8 @@ function SpeedDial({ tracks, currentSong, onPlayTrack }) {
                 {pages.map((songs, index) => (
                     <div key={index} className="speed-grid">
                         {songs.map(track => (
-                            <button key={track.id} type="button" aria-current={currentSong?.id === track.id}
-                                onClick={() => onPlayTrack(track, tracks)}>
-                                <Cover id={track.id} />
-                                <strong>{track.title || cleanTitle(track.name)}</strong>
-                                {currentSong?.id === track.id && <IoVolumeHigh aria-hidden="true" />}
-                            </button>
+                            <SpeedDialTile key={track.id} track={track} currentSong={currentSong}
+                                onPlay={() => onPlayTrack(track, tracks)} />
                         ))}
                     </div>
                 ))}
@@ -73,17 +57,16 @@ function TrackShelf({ title, tracks, action, currentSong, onPlayTrack, likedSong
 }
 
 export default function MobileHome({
-    songs, playCounts, recentTracks, recentEmptyMessage, mixes, trending, picks, personalized,
-    onNavigate, onAlbumPlay, onFolderClick, currentSong, onPlayTrack, likedSongs, toggleLike, onAddPlaylist,
+    dial, recentTracks, recentEmptyMessage, mixes, trending, picks, personalized,
+    onNavigate, onAlbumPlay, onAlbumScroll, onFolderClick, currentSong, onPlayTrack, likedSongs, toggleLike, onAddPlaylist,
 }) {
-    const dial = useMemo(() => selectSpeedDial(songs, recentTracks, playCounts), [songs, recentTracks, playCounts]);
     const actions = { currentSong, onPlayTrack, likedSongs, toggleLike, onAddPlaylist };
     return (
         <div className="mobile-home">
             <h1 className="sr-only">Home</h1>
             <SpeedDial tracks={dial} currentSong={currentSong} onPlayTrack={onPlayTrack} />
             <TrackShelf title="Song mixes" tracks={groupDuplicateFiles(mixes)} {...actions} />
-            <TrackShelf title="Recently played" tracks={recentTracks.slice(0, 16)} empty={recentEmptyMessage} {...actions}
+            <TrackShelf title="Recently played" tracks={recentTracks} empty={recentEmptyMessage} {...actions}
                 action={<button onClick={() => onNavigate('recents')}>View history</button>} />
             <TrackShelf title="Trending songs for you" tracks={groupDuplicateFiles(trending)} {...actions} />
             {picks.length > 0 && (
@@ -92,7 +75,7 @@ export default function MobileHome({
                         <h2>{personalized ? 'Albums for you' : 'Random albums'}</h2>
                         <button onClick={() => onNavigate('lib:albums')}>All albums</button>
                     </div>
-                    <div className="home-rail home-albums">
+                    <div className="home-rail home-albums" onScroll={onAlbumScroll}>
                         {picks.map(album => (
                             <div key={album.name}>
                                 <button onClick={() => onFolderClick('lib:album:' + encodeURIComponent(album.name))}>

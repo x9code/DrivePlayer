@@ -1,4 +1,5 @@
 import { IoDiscOutline, IoMusicalNotes, IoPlay, IoTimeOutline } from 'react-icons/io5';
+import SpeedDialTile from './SpeedDialTile';
 import DesktopRail from './DesktopRail';
 import { cleanTitle } from '../utils/format';
 
@@ -27,8 +28,8 @@ function DesktopTrackRail({ title, labelId, tracks, currentSongId, onPlay, actio
 }
 
 export default function DesktopHome({
-    recentTracks, recentEmptyMessage, currentSong, onPlayTrack, onNavigate,
-    onManagePlaylists, onAlbumPlay, onFolderClick, mixes, trending, picks, personalized,
+    dial, recentTracks, recentEmptyMessage, currentSong, onPlayTrack, onNavigate,
+    onManagePlaylists, onAlbumPlay, onAlbumScroll, onFolderClick, mixes, trending, picks, personalized,
 }) {
     return (
         <div className="desktop-home">
@@ -36,6 +37,14 @@ export default function DesktopHome({
                 <h1>Home</h1>
                 <button type="button" className="desktop-text-button" onClick={onManagePlaylists}>Playlists</button>
             </div>
+            {dial.length > 0 && (
+                <DesktopRail title="Speed dial" labelId="desktop-dial-title" className="desktop-speed-grid">
+                    {dial.map(track => (
+                        <SpeedDialTile key={track.id} track={track} currentSong={currentSong}
+                            onPlay={() => onPlayTrack(track, dial)} />
+                    ))}
+                </DesktopRail>
+            )}
             {recentTracks.length > 0 ? (
                 <DesktopTrackRail title="Recently played" labelId="desktop-recent-title" tracks={recentTracks}
                     currentSongId={currentSong?.id} onPlay={onPlayTrack}
@@ -62,7 +71,8 @@ export default function DesktopHome({
 
             {picks.length > 0 && (
                 <DesktopRail title={personalized ? 'Albums for you' : 'Random albums'}
-                    labelId="desktop-albums-title" className="desktop-cover-grid">
+                    labelId="desktop-albums-title" className="desktop-cover-grid" onScroll={onAlbumScroll}
+                    action={<button type="button" className="desktop-text-button" onClick={() => onNavigate('lib:albums')}>All albums</button>}>
                     {picks.map(album => (
                         <div key={album.name} className="desktop-collection-card">
                             <button type="button" className="desktop-cover-card"

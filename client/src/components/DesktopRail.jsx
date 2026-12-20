@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { IoChevronBack, IoChevronForward } from 'react-icons/io5';
 
-export default function DesktopRail({ title, labelId, action, className = '', children }) {
+export default function DesktopRail({ title, labelId, action, onScroll, className = '', children }) {
     const rail = useRef(null);
     const [scroll, setScroll] = useState({ back: false, forward: false });
 
@@ -38,7 +38,7 @@ export default function DesktopRail({ title, labelId, action, className = '', ch
                     </>}
                 </div>
             </div>
-            <div className="desktop-rail-scroll scrollbar-hide" ref={rail} onScroll={updateScroll}>
+            <div className="desktop-rail-scroll scrollbar-hide" ref={rail} onScroll={event => { updateScroll(); onScroll?.(event); }}>
                 <div className={className}>{children}</div>
             </div>
         </section>
