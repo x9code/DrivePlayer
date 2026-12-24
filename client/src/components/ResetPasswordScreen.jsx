@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { IoLockClosed, IoCheckmarkCircle, IoAlertCircle, IoArrowForward } from 'react-icons/io5';
-import axios from 'axios';
+import axios from '../utils/apiClient';
 
 const ResetPasswordScreen = () => {
     const [searchParams] = useSearchParams();

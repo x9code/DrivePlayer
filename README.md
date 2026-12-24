@@ -56,7 +56,7 @@ npm ci --prefix client
 Create `client/.env` with the hosted API URL.
 
 ```dotenv
-VITE_API_URL=https://driveplayer-main.onrender.com
+VITE_API_URL=https://api.driveplayer.online
 ```
 
 From the repository root, start Vite.
@@ -65,7 +65,7 @@ From the repository root, start Vite.
 npm --prefix client run dev -- --host 127.0.0.1
 ```
 
-Open [localhost:5173](http://localhost:5173/) or the URL printed by Vite if that port is taken. This mode uses the hosted library and its DrivePlayer accounts.
+Open [localhost:5173](http://localhost:5173/) or the URL printed by Vite if that port is taken. The owner-only deployment uses a same-site HTTPS API domain. The old Render URL is not compatible with the private browser-media cookie; see the [Oracle migration guide](deploy/oracle/README.md).
 
 ### Run your own API and Drive library
 
@@ -77,6 +77,7 @@ Open [localhost:5173](http://localhost:5173/) or the URL printed by Vite if that
 ```dotenv
 PORT=5000
 DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5432/driveplayer?sslmode=disable
+OWNER_USERNAME=YOUR_EXISTING_ACCOUNT_USERNAME
 JWT_SECRET=REPLACE_WITH_A_RANDOM_SECRET
 GOOGLE_APPLICATION_CREDENTIALS=./service-account.json
 ```
@@ -95,7 +96,7 @@ In a second terminal, clear `VITE_API_URL` in `client/.env` if you set it earlie
 npm --prefix client run dev -- --host 127.0.0.1
 ```
 
-Vite forwards `/api` and `/uploads` to port `5000` during development. If the API uses a different port, set `VITE_API_URL` to its full origin and restart Vite. Open the frontend, register a local DrivePlayer account, and allow the initial Drive scan to finish. On desktop, **Rescan Library** is in the sidebar footer.
+Vite forwards `/api` and `/uploads` to port `5000` during development. If the API uses a different port, set `VITE_API_URL` to its full origin and restart Vite. Open the frontend, sign in with the privately provisioned owner account, and allow the initial Drive scan to finish. Public registration is disabled. On a new local database, provision an owner offline with a bcrypt password hash; never put the password or hash in Git. On desktop, **Rescan Library** is in the sidebar footer.
 
 ## Production build
 
@@ -110,7 +111,7 @@ npm --prefix client run preview -- --host 127.0.0.1
 
 The static site builds to `client/dist/`. Vite serves a local build preview at [localhost:4173](http://localhost:4173/) by default.
 
-DrivePlayer sign-in controls account features such as favorites and playlists. Library and streaming endpoints are reachable by clients with access to the API. Restrict access to both the website and the API when hosting a private library.
+The owner-only API requires OWNER_USERNAME and a randomly generated JWT_SECRET, and rejects all other accounts, registration, anonymous library access, anonymous streaming and uploads. Browser media uses a Secure, HttpOnly, SameSite=Strict cookie, so deploy the API on api.driveplayer.online and the frontend on www.driveplayer.online. Follow the [Oracle migration and verification guide](deploy/oracle/README.md) before changing production. Run node --test server/test/ownerAccess.test.js to exercise synthetic access-control cases.
 
 ## Desktop shortcuts
 

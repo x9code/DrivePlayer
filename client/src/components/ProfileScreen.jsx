@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
-import axios from 'axios';
+import axios from '../utils/apiClient';
 import { IoHeart, IoMusicalNotes, IoLogOutOutline, IoCameraReverse } from 'react-icons/io5';
 import ListeningStats from './ListeningStats';
 
@@ -9,8 +9,6 @@ const API_BASE = import.meta.env.VITE_API_URL || '';
 const ProfileScreen = ({ likedSongsCount, playlistsCount }) => {
     const { user, logout, updateUser } = useAuth();
     const [isUploading, setIsUploading] = useState(false);
-    const [isEditingUsername, setIsEditingUsername] = useState(false);
-    const [newUsername, setNewUsername] = useState(user?.username || '');
     const fileInputRef = useRef(null);
 
     const handleFileChange = async (e) => {
@@ -38,21 +36,6 @@ const ProfileScreen = ({ likedSongsCount, playlistsCount }) => {
             alert("Failed to upload image");
         } finally {
             setIsUploading(false);
-        }
-    };
-
-    const handleUsernameUpdate = async () => {
-        if (!newUsername.trim()) return;
-
-        try {
-            const res = await axios.put(`${API_BASE}/api/user/profile`, { username: newUsername });
-            if (res.data.success) {
-                updateUser({ username: res.data.username });
-                setIsEditingUsername(false);
-            }
-        } catch (error) {
-            console.error("Update failed", error);
-            alert("Failed to update username");
         }
     };
 
@@ -114,27 +97,9 @@ const ProfileScreen = ({ likedSongsCount, playlistsCount }) => {
                             className="hidden"
                         />
                     </div>
-                    {isEditingUsername ? (
-                        <div className="flex items-center gap-2 mb-2">
-                            <input
-                                value={newUsername}
-                                onChange={(e) => setNewUsername(e.target.value)}
-                                className="bg-white/10 border border-white/20 rounded px-2 py-1 text-white text-xl font-bold focus:outline-none focus:border-primary"
-                                autoFocus
-                            />
-                            <button onClick={handleUsernameUpdate} className="text-green-500 hover:text-green-400 text-sm">Save</button>
-                            <button onClick={() => setIsEditingUsername(false)} className="text-zinc-500 hover:text-zinc-400 text-sm">Cancel</button>
-                        </div>
-                    ) : (
-                        <div className="group flex min-w-0 items-center gap-2">
-                            <h1 className="mobile-profile-name truncate text-3xl font-bold tracking-tight text-white">
-                                {user.username}
-                            </h1>
-                            <button onClick={() => setIsEditingUsername(true)} className="mobile-profile-edit shrink-0 px-2 py-1 text-sm text-zinc-400 transition-colors hover:text-white">
-                                Edit
-                            </button>
-                        </div>
-                    )}
+                    <h1 className="mobile-profile-name truncate text-3xl font-bold tracking-tight text-white">
+                        {user.username}
+                    </h1>
                 </div>
             </div>
 

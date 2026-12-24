@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { IoFolderOutline, IoPencil, IoPlay, IoTrashOutline } from 'react-icons/io5';
-import axios from 'axios';
+import axios from '../utils/apiClient';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 const discoveredCovers = new Map();

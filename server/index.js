@@ -15,24 +15,40 @@ const MetadataService = require('./services/metadataService');
 const LocalLibraryService = require('./services/libraryService'); 
 const SyncService = require('./services/syncService');
 const bcrypt = require('bcrypt');
-const jwt = require('jsonwebtoken');
-const crypto = require('crypto');
 
-// Secret for JWT (In production, use .env)
-const JWT_SECRET = process.env.JWT_SECRET || 'super-secret-key-change-this';
+const { createOwnerAccess, allowedOrigins } = require('./ownerAccess');
 
 dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+const ownerAccess = createOwnerAccess({
+    ownerUsername: process.env.OWNER_USERNAME,
+    secret: process.env.JWT_SECRET,
+    secure: process.env.NODE_ENV === 'production',
+    db: LocalLibraryService.pool,
+    bcrypt
+});
+const origins = allowedOrigins(process.env.CLIENT_ORIGINS);
+if (process.env.TRUST_PROXY_HOPS === '1') app.set('trust proxy', 1);
+app.disable('x-powered-by');
 app.use(cors({
-    origin: '*', // Allow Vercel/Render/Localhost
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Range', 'Authorization']
+    origin(origin, callback) { callback(null, !origin || origins.has(origin)); },
+    credentials: true,
+    methods: ['GET', 'HEAD', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Range', 'Authorization'],
+    exposedHeaders: ['Accept-Ranges', 'Content-Range', 'Content-Length']
 }));
-app.use(express.json());
-app.use('/uploads', express.static(path.join(__dirname, 'uploads'))); // [NEW] Serve Static Files
+app.use(express.json({ limit: '100kb' }));
+// Only a non-sensitive health response and the existing owner's login are public.
+app.get('/', (_req, res) => res.send('DrivePlayer Server Running'));
+app.post('/api/auth/login', ownerAccess.limit, ownerAccess.login);
+app.post('/api/auth/register', (_req, res) => res.status(403).json({ error: 'Registration disabled' }));
+// All existing and future service routes (including static uploads) are protected.
+app.use(ownerAccess.protect);
+app.post('/api/auth/logout', ownerAccess.logout);
+app.use('/uploads', express.static(path.join(__dirname, 'uploads'), { cacheControl: false }));
 
 // Google Drive Auth Setup
 const SCOPES = ['https://www.googleapis.com/auth/drive.readonly'];
@@ -43,7 +59,8 @@ async function authenticateDrive() {
         // 1. Check if the environment variable contains JSON content directly (Render/Vercel)
         if (process.env.GOOGLE_APPLICATION_CREDENTIALS && process.env.GOOGLE_APPLICATION_CREDENTIALS.trim().startsWith('{')) {
             const credsPath = path.join(os.tmpdir(), 'google-credentials.json');
-            fs.writeFileSync(credsPath, process.env.GOOGLE_APPLICATION_CREDENTIALS);
+            fs.writeFileSync(credsPath, process.env.GOOGLE_APPLICATION_CREDENTIALS, { mode: 0o600 });
+            fs.chmodSync(credsPath, 0o600);
             process.env.GOOGLE_APPLICATION_CREDENTIALS = credsPath;
             console.log('Detected JSON credentials, wrote to file:', credsPath);
         }
@@ -129,82 +146,15 @@ async function initializeServices() {
 // Start everything
 initializeServices();
 
-// Middleware: Authenticate Token
-const authenticateToken = (req, res, next) => {
-    const authHeader = req.headers['authorization'];
-    const token = authHeader && authHeader.split(' ')[1]; // Bearer TOKEN
-
-    if (!token) return res.sendStatus(401);
-
-    jwt.verify(token, JWT_SECRET, (err, user) => {
-        if (err) return res.sendStatus(403);
-        req.user = user;
-        next();
-    });
-};
-
-// --- AUTH ROUTES (USERNAME BASED) ---
-
-// Register
-app.post('/api/auth/register', async (req, res) => {
-    const { username, password } = req.body;
-    if (!username || !password) return res.status(400).json({ error: "Username and password required" });
-
-    const normalizedUsername = username.trim();
-
-    try {
-        const hashedPassword = await bcrypt.hash(password, 10);
-        try {
-            await db.query(
-                "INSERT INTO users (username, password) VALUES ($1, $2)",
-                [normalizedUsername, hashedPassword]
-            );
-
-            // Auto-login after register
-            const user = { username: normalizedUsername };
-            const token = jwt.sign(user, JWT_SECRET, { expiresIn: '30d' });
-            res.status(201).json({ token, user });
-        } catch (err) {
-            if (err.message.includes('unique constraint') || err.code === '23505') {
-                return res.status(409).json({ error: "Username already exists" });
-            }
-            return res.status(500).json({ error: err.message });
-        }
-    } catch (e) {
-        console.error('[Auth] Register outer error:', e);
-        res.status(500).json({ error: "Server error" });
-    }
-});
-
-// Login
-app.post('/api/auth/login', async (req, res) => {
-    const { username, password } = req.body;
-    if (!username || !password) return res.status(400).json({ error: "Username and password required" });
-
-    const normalizedUsername = username.trim();
-
-    try {
-        const { rows } = await db.query("SELECT * FROM users WHERE username = $1", [normalizedUsername]);
-        const user = rows[0];
-        if (!user) return res.status(400).json({ error: "User not found" });
-
-        if (await bcrypt.compare(password, user.password)) {
-            const token = jwt.sign({ username: user.username }, JWT_SECRET, { expiresIn: '30d' });
-            res.json({ token, user: { username: user.username, avatar_path: user.avatar_path } });
-        } else {
-            res.status(401).json({ error: "Invalid credentials" });
-        }
-    } catch (e) {
-        console.error('[Auth] Login error:', e);
-        res.status(500).json({ error: "Server error" });
-    }
-});
+// Legacy route-level middleware is redundant after the global owner guard.
+const authenticateToken = (_req, _res, next) => next();
 
 // Get Current User (Verify Token)
 app.get('/api/auth/me', authenticateToken, async (req, res) => {
     try {
         const { rows } = await db.query("SELECT username, avatar_path FROM users WHERE username = $1", [req.user.username]);
         if (rows[0]) {
+            ownerAccess.refreshMedia(req, res);
             res.json(rows[0]);
         } else {
             res.sendStatus(404);
@@ -330,9 +280,7 @@ app.post('/api/playcounts/:fileId', authenticateToken, async (req, res) => {
 });
 
 
-app.get('/', (req, res) => {
-    res.send('DrivePlayer Server Running');
-});
+
 
 // API: Browsing Files (Folders and Songs)
 app.get('/api/files', async (req, res) => {
@@ -848,8 +796,9 @@ const avatarStorage = multer.diskStorage({
     },
     filename: function (req, file, cb) {
         const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-        const ext = path.extname(file.originalname);
-        cb(null, `avatar-${req.user.id}-${uniqueSuffix}${ext}`);
+        const ext = ({ 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif' })[file.mimetype];
+        if (!ext) return cb(new Error('Unsupported avatar image format'));
+        cb(null, `avatar-${uniqueSuffix}${ext}`);
     }
 });
 
@@ -865,49 +814,16 @@ app.post('/api/user/avatar', authenticateToken, uploadAvatar.single('image'), as
     const avatarPath = `/uploads/avatars/${req.file.filename}`;
 
     try {
-        await db.query("UPDATE users SET avatar_path = $1 WHERE id = $2", [avatarPath, req.user.id]);
+        await db.query("UPDATE users SET avatar_path = $1 WHERE username = $2", [avatarPath, req.user.username]);
         res.json({ success: true, avatarPath });
     } catch (err) {
         return res.status(500).json({ error: "Database update failed" });
     }
 });
 
-// API: Update User Profile (Username)
-app.put('/api/user/profile', authenticateToken, async (req, res) => {
-    const { username } = req.body;
-    if (!username || typeof username !== 'string' || username.trim().length === 0) {
-        return res.status(400).json({ error: "Invalid username" });
-    }
-
-    const trimmedUsername = username.trim();
-
-    try {
-        const { rows } = await db.query("SELECT username FROM users WHERE username = $1 AND username != $2", [trimmedUsername, req.user.username]);
-        if (rows.length > 0) return res.status(409).json({ error: "Username already taken" });
-
-        await db.query("UPDATE users SET username = $1 WHERE username = $2", [trimmedUsername, req.user.username]);
-        res.json({ success: true, username: trimmedUsername });
-    } catch (err) {
-        return res.status(500).json({ error: "Database error" });
-    }
-});
-
-// [NEW] Delete Account (No verification required as per user's request)
-app.delete('/api/auth/account', authenticateToken, async (req, res) => {
-    try {
-        const username = req.user.username;
-        console.log(`[Auth] Deleting account for: ${username}`);
-
-        // Note: Other tables (favorites, play_counts, etc.) use username as a key 
-        // and should ideally have ON DELETE CASCADE or be cleaned up here.
-        await db.query("DELETE FROM users WHERE username = $1", [username]);
-
-        res.json({ success: true, message: "Account deleted permanently" });
-    } catch (err) {
-        console.error("[Auth] Deletion Error:", err);
-        res.status(500).json({ error: "Failed to delete account" });
-    }
-});
+// Owner identity must match private configuration; do not rename or delete it via the web API.
+app.put('/api/user/profile', (_req, res) => res.status(403).json({ error: 'Owner username is managed by the server administrator' }));
+app.delete('/api/auth/account', (_req, res) => res.status(403).json({ error: 'Owner account cannot be deleted here' }));
 // ----------------------------
 
 // API: Get Metadata (Specific File)
@@ -976,33 +892,16 @@ app.get('/api/thumbnail/:fileId', async (req, res) => {
 
     const artwork = await ArtService.fetchAlbumArt(metadata, file);
     if (artwork) {
-        res.set('Cache-Control', 'private, max-age=86400');
+        res.set('Cache-Control', 'private, no-store');
         return res.type(artwork.contentType).send(artwork.data);
     }
     return res.set('Cache-Control', 'no-store').status(404).send('No artwork found');
 });
 
-// API: Get Direct Stream URL (Bypasses server proxy — browser streams straight from Google CDN)
-app.get('/api/stream-url/:fileId', async (req, res) => {
-    if (!driveClient) return res.status(500).json({ error: 'Drive not authenticated' });
-    const fileId = req.params.fileId;
-    try {
-        // Get a short-lived OAuth2 access token from the service account
-        const authClient = await driveClient.auth.getClient();
-        const { token } = await authClient.getAccessToken();
-        if (!token) return res.status(500).json({ error: 'Failed to get access token' });
+// Never disclose service-account Google OAuth tokens to clients. Use the authenticated stream.
+app.get('/api/stream-url/:fileId', (_req, res) => res.status(410).json({ error: 'Use authenticated streaming' }));
 
-        // Build the direct download URL — browser streams this without hitting our server
-        const url = `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media&access_token=${token}`;
-        console.log(`[StreamURL] Generated direct URL for ${fileId}`);
-        res.json({ url });
-    } catch (err) {
-        console.error('[StreamURL] Error generating URL:', err.message);
-        res.status(500).json({ error: 'Failed to generate stream URL' });
-    }
-});
-
-// API: Stream Song (Fallback proxy — used if direct URL fails)
+// API: Stream Song
 app.get('/api/stream/:fileId', async (req, res) => {
     if (!driveClient) return res.status(500).json({ error: 'Drive not authenticated' });
 
@@ -1254,6 +1153,6 @@ app.get('/api/download/album', async (req, res) => {
     }
 });
 
-app.listen(PORT, () => {
+app.listen(PORT, process.env.HOST || '0.0.0.0', () => {
     console.log(`Server running on port ${PORT}`);
 });

@@ -98,7 +98,7 @@ export function useTheme() {
         }
 
         const img = new Image();
-        img.crossOrigin = "Anonymous";
+        img.crossOrigin = "use-credentials";
         img.onload = () => {
             try {
                 const canvas = document.createElement('canvas');

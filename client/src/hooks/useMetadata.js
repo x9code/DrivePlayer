@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import axios from 'axios';
+import axios from '../utils/apiClient';
 import { cleanTitle, isDsfSong } from '../utils/format';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';

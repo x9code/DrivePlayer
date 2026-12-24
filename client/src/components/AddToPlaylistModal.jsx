@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { IoClose, IoAdd, IoMusicalNote } from 'react-icons/io5';
-import axios from 'axios';
+import axios from '../utils/apiClient';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 

@@ -1,0 +1,22 @@
+[Unit]
+Description=DrivePlayer private API
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=driveplayer
+Group=driveplayer
+WorkingDirectory=/opt/driveplayer/server
+EnvironmentFile=/etc/driveplayer/driveplayer.env
+ExecStart=/usr/bin/node index.js
+Restart=on-failure
+RestartSec=10
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

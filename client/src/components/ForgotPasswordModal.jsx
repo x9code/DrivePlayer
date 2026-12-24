@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { IoClose, IoMail, IoArrowForward, IoCheckmarkCircle } from 'react-icons/io5';
-import axios from 'axios';
+import axios from '../utils/apiClient';
 
 const ForgotPasswordModal = ({ isOpen, onClose, API_BASE }) => {
     const [email, setEmail] = useState('');

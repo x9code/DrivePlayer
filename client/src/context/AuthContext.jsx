@@ -1,154 +1,84 @@
-import React, { createContext, useState, useContext, useEffect, useMemo } from 'react';
-import axios from 'axios';
+import { createContext, useState, useContext, useEffect, useCallback } from 'react';
+import axios from '../utils/apiClient';
 
 const AuthContext = createContext(null);
-
-// Configure Axios Default
-// We do this outside component to ensure it applies even before context loads, 
-// but managing it inside is safer for reactivity.
-// For now, we'll set it in useEffect.
+const API_BASE = import.meta.env.VITE_API_URL || '';
 
 export const AuthProvider = ({ children, fallback = null }) => {
     const [user, setUser] = useState(null);
-    const [token, setToken] = useState(localStorage.getItem('driveplayer_token'));
+    const [token, setToken] = useState(() => localStorage.getItem('driveplayer_token'));
     const [loading, setLoading] = useState(true);
 
-    // API Base URL (same as App.jsx)
-    const API_BASE = import.meta.env.VITE_API_URL || '';
-
-    // Initialize Axios Header
-    useMemo(() => {
-        if (token) {
-            axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
-        } else {
-            delete axios.defaults.headers.common['Authorization'];
+    const logout = useCallback(() => {
+        const current = localStorage.getItem('driveplayer_token');
+        if (current) {
+            // Clear the HttpOnly browser media cookie server-side.
+            axios.post(`${API_BASE}/api/auth/logout`, {}, {
+                headers: { Authorization: 'Bearer ' + current }, timeout: 5000
+            }).catch(() => {});
         }
-    }, [token]);
-
-    // Check Token on Mount
-    useEffect(() => {
-        const initAuth = async () => {
-            if (token) {
-                try {
-                    // Timeout after 8s to avoid blank screen on cold start
-                    const controller = new AbortController();
-                    const timeout = setTimeout(() => controller.abort(), 8000);
-                    const res = await axios.get(`${API_BASE}/api/auth/me`, {
-                        signal: controller.signal
-                    });
-                    clearTimeout(timeout);
-                    setUser(res.data);
-                } catch (err) {
-                    if (err.name === 'CanceledError' || err.code === 'ERR_CANCELED') {
-                        // Server timeout — skip auth silently, app still loads
-                        console.warn('Auth check timed out (cold start?). Proceeding without auth.');
-                    } else if (err.response?.status === 401 || err.response?.status === 403) {
-                        // Server explicitly rejected the token — it's invalid or expired
-                        console.warn('Token rejected by server. Logging out.');
-                        logout();
-                    } else {
-                        // Network error, 5xx, or any other transient failure — keep the user signed in
-                        console.warn('Auth check failed (network/server error). Staying signed in.', err.message);
-                    }
-                }
-            }
-            setLoading(false);
-        };
-        initAuth();
-    }, [token]);
-
-    const login = async (username, password) => {
-        try {
-            const res = await axios.post(`${API_BASE}/api/auth/login`, { username, password });
-
-            // Validation: Detect HTML response (SPA Fallback)
-            const contentType = res.headers['content-type'];
-            if (contentType && contentType.includes('text/html')) {
-                throw new Error('Server returned HTML instead of JSON. Check VITE_API_URL configuration.');
-            }
-
-            // Validation: Check for token/user
-            if (!res.data || !res.data.token || !res.data.user) {
-                console.error("Login Response Invalid:", res.data);
-                throw new Error("Invalid server response (Missing token/user)");
-            }
-
-            const { token, user } = res.data;
-            localStorage.setItem('driveplayer_token', token);
-            setToken(token);
-            setUser(user);
-            return { success: true };
-        } catch (err) {
-            console.error("Login Error:", err);
-            return { success: false, error: err.response?.data?.error || err.message || "Login failed" };
-        }
-    };
-
-    const register = async (username, password) => {
-        try {
-            const res = await axios.post(`${API_BASE}/api/auth/register`, { username, password });
-
-            // Validation: Detect HTML response (SPA Fallback)
-            const contentType = res.headers['content-type'];
-            if (contentType && contentType.includes('text/html')) {
-                throw new Error('Server returned HTML instead of JSON. Check VITE_API_URL configuration.');
-            }
-
-            // Validation: Check for token/user
-            if (!res.data || !res.data.token || !res.data.user) {
-                console.error("Register Response Invalid:", res.data);
-                throw new Error("Invalid server response (Missing token/user)");
-            }
-
-            const { token, user } = res.data;
-            localStorage.setItem('driveplayer_token', token);
-            setToken(token);
-            setUser(user);
-            return { success: true };
-        } catch (err) {
-            console.error("Register Error:", err);
-            return { success: false, error: err.response?.data?.error || err.message || "Registration failed" };
-        }
-    };
-
-    const logout = () => {
         localStorage.removeItem('driveplayer_token');
         setToken(null);
         setUser(null);
-    };
+    }, []);
 
-    const deleteAccount = async () => {
-        try {
-            const res = await axios.delete(`${API_BASE}/api/auth/account`);
-            if (res.data.success) {
-                logout();
-                return { success: true };
+    useEffect(() => {
+        let cancelled = false;
+        const controller = new AbortController();
+        const verify = async () => {
+            if (!token) {
+                if (!cancelled) setLoading(false);
+                return;
             }
-            return { success: false, error: "Failed to delete account" };
+            try {
+                const res = await axios.get(`${API_BASE}/api/auth/me`, {
+                    signal: controller.signal, timeout: 60000
+                });
+                if (!cancelled) setUser(res.data);
+            } catch (err) {
+                if (!cancelled && [401, 403, 404].includes(err.response?.status)) logout();
+            } finally {
+                if (!cancelled) setLoading(false);
+            }
+        };
+        verify();
+        // Refresh a short-lived media cookie for a visible, signed-in session.
+        const timer = setInterval(() => {
+            if (token && document.visibilityState === 'visible') verify();
+        }, 30 * 60 * 1000);
+        const onVisible = () => {
+            if (token && document.visibilityState === 'visible') verify();
+        };
+        document.addEventListener('visibilitychange', onVisible);
+        return () => {
+            cancelled = true;
+            controller.abort();
+            clearInterval(timer);
+            document.removeEventListener('visibilitychange', onVisible);
+        };
+    }, [token, logout]);
+
+    const login = async (username, password) => {
+        try {
+            const res = await axios.post(`${API_BASE}/api/auth/login`, { username, password }, { timeout: 60000 });
+            if (!res.data?.token || !res.data?.user) throw new Error('Invalid server response');
+            localStorage.setItem('driveplayer_token', res.data.token);
+            setToken(res.data.token);
+            setUser(res.data.user);
+            return { success: true };
         } catch (err) {
-            console.error("Delete Account Error:", err);
-            return { success: false, error: err.response?.data?.error || "Failed to delete account" };
+            return { success: false, error: err.response?.data?.error || 'Unable to sign in. Check the server and try again.' };
         }
     };
 
-    const updateUser = (data) => {
-        setUser(prev => ({ ...prev, ...data }));
-    };
-
-    const value = {
-        user,
-        token,
-        loading,
-        login,
-        register,
-        logout,
-        deleteAccount,
-        updateUser,
-        isAuthenticated: !!user
-    };
+    const updateUser = data => setUser(previous => ({ ...previous, ...data }));
 
     return (
-        <AuthContext.Provider value={value}>
+        <AuthContext.Provider value={{
+            user, token, loading, login, logout, updateUser, isAuthenticated: !!user,
+            // Account self-service is intentionally disabled in owner-only mode.
+            deleteAccount: async () => ({ success: false, error: 'Owner account is managed by the server administrator' })
+        }}>
             {loading ? fallback : children}
         </AuthContext.Provider>
     );

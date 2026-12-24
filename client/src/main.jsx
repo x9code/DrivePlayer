@@ -4,15 +4,7 @@ import './index.css'
 import { enablePhoneFullscreen } from './phoneFullscreen'
 import App from './App.jsx'
 
-// --- Keep Server Alive (prevent Render cold starts) ---
-const API_BASE = import.meta.env.VITE_API_URL || '';
-function keepServerAlive() {
-  fetch(`${API_BASE}/`, { method: 'GET', cache: 'no-store' }).catch(() => { });
-}
-// Ping immediately, then every 10 minutes
 enablePhoneFullscreen();
-keepServerAlive();
-setInterval(keepServerAlive, 10 * 60 * 1000);
 
 class ErrorBoundary extends Component {
   constructor(props) {

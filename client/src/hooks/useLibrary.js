@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
-import axios from 'axios';
+import axios from '../utils/apiClient';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 const CACHE_TTL = 2 * 60 * 1000;

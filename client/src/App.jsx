@@ -2,7 +2,7 @@ import { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo, laz
 import { flushSync } from 'react-dom';
 import { Analytics } from "@vercel/analytics/react"
 import { BrowserRouter, useLocation } from 'react-router-dom'; // [NEW]
-import axios from 'axios';
+import axios from './utils/apiClient';
 import SongList from './components/SongList'
 import Sidebar from './components/Sidebar' // [NEW]
 import ConfirmModal from './components/ConfirmModal'

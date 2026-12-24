@@ -95,35 +95,14 @@ const Player = ({ currentSong, queue, onPickTrack, restartPlayback, isPlaying, s
         if (songId) setArtError(false);
     }, [songId, meta.artwork]);
 
-    // DSF needs the server decoder. Other files can stream directly from Drive.
+    // The API serves audio with the HttpOnly media cookie on the same-site API subdomain.
+    // Do not expose Google's service-account access token to browser clients.
     useEffect(() => {
         if (!songId) return;
-        let cancelled = false;
-        
-        // Reset playback state for the new song
-        setStream(null);
         setProgress(0);
         setDuration(0);
-
-        if (isDsf) {
-            setStream({ songId, url: `${API_BASE}/api/stream/${songId}` });
-            return;
-        }
-
-        (async () => {
-            try {
-                const res = await fetch(`${API_BASE}/api/stream-url/${songId}`);
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                const { url } = await res.json();
-                if (!cancelled) setStream({ songId, url });
-            } catch (err) {
-                console.warn('[Player] Direct URL failed, falling back to proxy:', err.message);
-                // Fallback: use the old server-side streaming proxy
-                if (!cancelled) setStream({ songId, url: `${API_BASE}/api/stream/${songId}` });
-            }
-        })();
-        return () => { cancelled = true; };
-    }, [songId, isDsf]);
+        setStream({ songId, url: `${API_BASE}/api/stream/${encodeURIComponent(songId)}` });
+    }, [songId]);
 
     useEffect(() => {
         if (currentSong && audioRef.current) {
@@ -867,6 +846,7 @@ const Player = ({ currentSong, queue, onPickTrack, restartPlayback, isPlaying, s
                         data-song-id={songId}
                         ref={attachAudio}
                         src={streamUrl}
+                        crossOrigin="use-credentials"
                         onLoadedMetadata={handleTimeUpdate}
                         onTimeUpdate={handleTimeUpdate}
                         onEnded={() => {
@@ -878,15 +858,7 @@ const Player = ({ currentSong, queue, onPickTrack, restartPlayback, isPlaying, s
                         onPause={() => setIsPlaying(false)}
                         onError={(e) => {
                             console.error("Audio Playback Error", e);
-                            const error = e.target.error;
-                            // If the direct Drive URL errored (e.g. expired token),
-                            // fall back to the server proxy for the current song
-                            if (streamUrl && !streamUrl.includes('/api/stream/')) {
-                                console.warn('[Player] Direct URL errored, retrying via proxy...');
-                                setStream({ songId, url: `${API_BASE}/api/stream/${songId}` });
-                            } else {
-                                setIsPlaying(false);
-                            }
+                            setIsPlaying(false);
                         }}
                     />
                 )}

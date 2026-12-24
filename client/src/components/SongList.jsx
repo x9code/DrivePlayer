@@ -1,7 +1,7 @@
 import { createPortal } from 'react-dom';
 import React, { useState, useMemo } from 'react';
 import { IoPlay, IoArrowBack, IoTimeOutline, IoFilterOutline, IoPencil, IoChevronDown, IoChevronUp, IoHeart, IoHeartOutline, IoAddCircleOutline, IoCloudDownloadOutline, IoEllipsisVertical, IoFolderOpen, IoTrashOutline, IoMusicalNote } from 'react-icons/io5';
-import axios from 'axios';
+import axios from '../utils/apiClient';
 import DriveFolderGrid from './DriveFolderGrid';
 
 

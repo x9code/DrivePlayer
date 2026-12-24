@@ -1,5 +1,5 @@
 import { IoHomeOutline, IoHeartOutline, IoMusicalNote, IoDiscOutline, IoPeopleOutline, IoSyncOutline, IoFolderOpenOutline, IoPersonCircleOutline, IoSearchOutline, IoTimeOutline } from 'react-icons/io5';
-import axios from 'axios';
+import axios from '../utils/apiClient';
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 

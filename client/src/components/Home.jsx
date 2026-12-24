@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import axios from 'axios';
+import axios from '../utils/apiClient';
 import DesktopHome from './DesktopHome';
 import MobileHome from './MobileHome';
 import { isAudioTrack } from '../utils/format';

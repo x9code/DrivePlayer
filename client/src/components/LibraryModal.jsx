@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { IoClose, IoAdd, IoMusicalNote, IoTrashOutline, IoPencil } from 'react-icons/io5';
 import PlaylistCover from './PlaylistCover';
-import axios from 'axios';
+import axios from '../utils/apiClient';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 const AnimatedPanel = motion.div;

@@ -1,0 +1,6 @@
+# Replace only if the frontend is also moved to the same registrable domain.
+api.driveplayer.online {
+    reverse_proxy 127.0.0.1:5000
+    header Referrer-Policy "no-referrer"
+    header X-Content-Type-Options "nosniff"
+}

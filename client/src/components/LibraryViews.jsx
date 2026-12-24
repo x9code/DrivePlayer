@@ -1,3 +1,4 @@
+import axios from '../utils/apiClient';
 import React, { useMemo, useState } from 'react';
 import { IoDiscOutline, IoPersonOutline, IoMusicalNote, IoPlay, IoEllipsisVertical, IoCloudDownloadOutline, IoAlbumsOutline, IoShuffle } from 'react-icons/io5';
 import { groupAlbums } from '../utils/albums';
@@ -242,9 +243,9 @@ const ArtistCard = React.memo(({ artist, onArtistClick, onPlay, onShuffle }) => 
 
         const fetchImage = async () => {
             try {
-                const res = await fetch(`${API_BASE}/api/artist/image?name=${encodeURIComponent(artist.name)}`);
-                if (res.ok) {
-                    const data = await res.json();
+                const res = await axios.get(`${API_BASE}/api/artist/image?name=${encodeURIComponent(artist.name)}`);
+                if (res.data) {
+                    const data = res.data;
                     artistImageCache[artist.name] = data.imageUrl;
                     setImageUrl(data.imageUrl);
                     return;
